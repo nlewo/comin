@@ -182,7 +182,7 @@ func TestDeployerSuspend(t *testing.T) {
 // This reproduces the issue described in https://github.com/nlewo/comin/issues/192#issuecomment-6106796805
 func TestIsAlreadyDeployedUnchangedSystem(t *testing.T) {
 	deployDone := make(chan struct{})
-	var deployFunc = func(context.Context, string, string, []string, io.WriteCloser, io.WriteCloser) (bool, string, error) {
+	var deployFunc = func(context.Context, string, string, []string, []*protobuf.Deployment, io.WriteCloser, io.WriteCloser) (bool, string, error) {
 		<-deployDone
 		return false, "profile-path", nil
 	}
