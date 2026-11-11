@@ -7,6 +7,10 @@
     url = "github:NixOS/flake-compat";
     flake = false;
   };
+  inputs.lanzaboote = {
+    url = "github:nlewo/lanzaboote/genlist";
+    inputs.nixpkgs.follows = "nixpkgs";
+  };
 
   outputs =
     {
@@ -14,6 +18,7 @@
       nixpkgs,
       treefmt-nix,
       flake-compat,
+      lanzaboote,
     }:
     let
       systems = [
@@ -33,6 +38,9 @@
           ];
         }
       );
+      optionsDocFor = forAllSystems (
+        system: import ./nix/module-options-doc.nix (nixpkgsFor."${system}")
+      );
       treefmtStack = forAllSystems (
         system:
         treefmt-nix.lib.evalModule nixpkgsFor.${system} {
@@ -50,30 +58,39 @@
 
       formatter = forAllSystems (system: treefmtStack.${system}.config.build.wrapper);
 
-      packages = forAllSystems (
-        system:
-        let
-          pkgs = nixpkgsFor.${system};
-        in
-        {
-          inherit (pkgs) comin;
-          default = self.packages."${system}".comin;
-          generate-module-options = pkgs.comin-tools.optionsDocCommonMarkGenerator;
-        }
-      );
-      checks = forAllSystems (
-        system:
-        let
-          pkgs = nixpkgsFor.${system};
-        in
-        {
-          module-options-doc = pkgs.comin-tools.checkOptionsDocCommonMark;
-          # I don't understand why nix flake check does't build packages.default
-          package = self.packages."${system}".comin;
-          formatting = treefmtStack.${system}.config.build.check self;
-          lint = pkgs.callPackage ./nix/lint.nix { };
-        }
-      );
+      packages = forAllSystems (system: {
+        comin = nixpkgsFor."${system}".callPackage ./nix/package.nix { };
+        default = self.packages."${system}".comin;
+        generate-module-options = optionsDocFor."${system}".optionsDocCommonMarkGenerator;
+      });
+      checks = forAllSystems (system: {
+        module-options-doc = optionsDocFor."${system}".checkOptionsDocCommonMark;
+        # I don't understand why nix flake check does't build packages.default
+        package = self.packages."${system}".comin;
+        formatting = treefmtStack.${system}.config.build.check self;
+        lint = import ./nix/lint.nix {
+          pkgs = nixpkgsFor."${system}";
+          comin = self.packages."${system}".comin;
+        };
+        lanzaboote-test = import ./tests/lanzaboote.nix {
+          inherit (nixpkgsFor."${system}") lib;
+          inherit self;
+          nixpkgsFor = nixpkgsFor;
+          lanzaboote = lanzaboote.nixosModules.lanzaboote;
+          lanzabootePackage = lanzaboote.packages."${system}".lzbt;
+          cominPackage = self.packages."${system}".comin;
+        };
+        comin-test = import ./tests/comin.nix {
+          inherit (nixpkgsFor."${system}") lib;
+          inherit self;
+          nixpkgsFor = nixpkgsFor;
+          cominPackage = self.packages."${system}".comin;
+        };
+      });
+      # This is only used by NixOS tests
+      nixosConfigurations = {
+        lanzaboote-test = self.checks.x86_64-linux.lanzaboote-test.nodes.lanzaboote-test;
+      };
       nixosModules = {
         comin = ./nix/module.nix;
         default = self.nixosModules.comin;

@@ -58,7 +58,7 @@ func (n *GitNix) Build(ctx context.Context, drvPath string, stdout, stdin io.Wri
 }
 
 func (n *GitNix) Deploy(ctx context.Context, outPath, operation string, profilePaths []string, deploymentHistory []*protobuf.Deployment, stdout, stderr io.WriteCloser) (needToRestartComin bool, profilePath string, err error) {
-	return deployLinux(ctx, outPath, operation, profilePaths, deploymentHistory, "", stdout, stderr)
+	return deployLinux(ctx, outPath, operation, profilePaths, deploymentHistory, "/nix/var/nix/profiles/genlist.json", stdout, stderr)
 }
 
 func cloneRepoToTemp(remoteDir string, commitId string, submodules bool) (string, error) {
