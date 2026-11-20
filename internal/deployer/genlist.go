@@ -2,6 +2,7 @@ package deployer
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 
 	"github.com/nlewo/comin/pkg/protobuf"
@@ -23,17 +24,25 @@ type GenlistEntry struct {
 // GenlistFromDeploymentHistory converts a list of deployments to a list of GenlistEntry
 func GenlistFromDeploymentHistory(deployments []*protobuf.Deployment, path string) error {
 	entries := make([]GenlistEntry, 0, len(deployments))
-	for i, d := range deployments {
+	// The history is reversed because a genlist.json file is ordered from oldest to newest generations
+	version := 1
+	for i := len(deployments) - 1; i >= 0; i-- {
+		d := deployments[i]
 		if d.Operation != "switch" && d.Operation != "boot" || d.Gc {
 			continue
 		}
+		commitLabel := ""
+		if d.Generation.Source.GetGit() != nil {
+			commitLabel = fmt.Sprintf(" ,commit:%s", d.Generation.Source.GetGit().SelectedCommitId[:8])
+		}
 		genlistEntry := GenlistEntry{
-			Version:   len(deployments) - i,
+			Version:   version,
 			OutPath:   d.Generation.OutPath,
-			BuildTime: d.CreatedAt.AsTime().Second(),
-			Label:     d.Uuid,
+			BuildTime: int(d.CreatedAt.AsTime().Unix()),
+			Label:     fmt.Sprintf("dpl:%s%s", d.Uuid[:8], commitLabel),
 		}
 		entries = append(entries, genlistEntry)
+		version = version + 1
 	}
 	return writeGenlistJSON(path, entries)
 }
