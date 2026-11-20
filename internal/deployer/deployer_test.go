@@ -182,7 +182,7 @@ func TestDeployerSuspend(t *testing.T) {
 // This reproduces the issue described in https://github.com/nlewo/comin/issues/192#issuecomment-6106796805
 func TestIsAlreadyDeployedUnchangedSystem(t *testing.T) {
 	deployDone := make(chan struct{})
-	var deployFunc = func(context.Context, string, string, []string, io.WriteCloser, io.WriteCloser) (bool, string, error) {
+	var deployFunc = func(context.Context, string, string, []string, []*protobuf.Deployment, io.WriteCloser, io.WriteCloser) (bool, string, error) {
 		<-deployDone
 		return false, "profile-path", nil
 	}
@@ -191,7 +191,7 @@ func TestIsAlreadyDeployedUnchangedSystem(t *testing.T) {
 	bk := broker.New()
 	bk.Start()
 
-	s, err := store.New(bk, tmp+"/state.json", tmp+"/gcroots", 1, 1, 1)
+	s, err := store.New(bk, tmp+"/state.json", tmp+"/gcroots", 1, 1, 1, 1)
 	assert.Nil(t, err)
 
 	// Start with deployment A (path-A)
