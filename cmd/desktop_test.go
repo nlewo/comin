@@ -4,7 +4,9 @@ import (
 	"testing"
 
 	"github.com/gen2brain/beeep"
+	"github.com/nlewo/comin/pkg/protobuf"
 	"github.com/stretchr/testify/assert"
+	"google.golang.org/protobuf/types/known/wrapperspb"
 )
 
 func TestSetAppName(t *testing.T) {
@@ -22,5 +24,22 @@ func TestSetAppName(t *testing.T) {
 		def := desktopCmd.Flags().Lookup("title").DefValue
 		setAppName(def)
 		assert.Equal(t, "comin", beeep.AppName)
+	})
+}
+
+func TestPendingRebootMessage(t *testing.T) {
+	t.Run("reboot pending", func(t *testing.T) {
+		state := &protobuf.State{NeedToReboot: wrapperspb.Bool(true)}
+		assert.Equal(t, rebootRequiredMessage, pendingRebootMessage(state))
+	})
+
+	t.Run("no reboot pending", func(t *testing.T) {
+		state := &protobuf.State{NeedToReboot: wrapperspb.Bool(false)}
+		assert.Empty(t, pendingRebootMessage(state))
+	})
+
+	t.Run("unset", func(t *testing.T) {
+		assert.Empty(t, pendingRebootMessage(&protobuf.State{}))
+		assert.Empty(t, pendingRebootMessage(nil))
 	})
 }
