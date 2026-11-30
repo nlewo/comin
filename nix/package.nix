@@ -39,7 +39,7 @@ buildGoModule rec {
       ../main.go
     ];
   };
-  vendorHash = "sha256-/dxAgpjleRIQ+PW3HIT+Au+3lrW8pk0dtH80QCPjDYE=";
+  vendorHash = "sha256-TZuj67Ln3VT5a69aL+Wjtx8ZRw5KbPRVSbve/Jo5TpQ=";
   ldflags = [
     "-X github.com/nlewo/comin/cmd.version=${version}"
   ];
