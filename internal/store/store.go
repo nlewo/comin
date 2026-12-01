@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"sync"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/nlewo/comin/internal/broker"
@@ -13,6 +14,7 @@ import (
 	"github.com/nlewo/comin/pkg/protobuf"
 	"github.com/sirupsen/logrus"
 	"google.golang.org/protobuf/encoding/protojson"
+	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
 type Store struct {
@@ -123,6 +125,8 @@ func (s *Store) Load() (err error) {
 		s.persisted.Deployer = &protobuf.DeployerState{}
 	}
 
+	s.failInterruptedDeployments()
+
 	booted, current := utils.GetBootedAndCurrentStorepaths()
 
 	// If the booted deployment has not been found in the deployment persisted list, we create a dummy one. This could happen when starting from an empty store.json file.
@@ -161,6 +165,22 @@ func (s *Store) Load() (err error) {
 	s.migrateGenerationsToSource()
 
 	return
+}
+
+// failInterruptedDeployments marks as failed the deployments that are
+// still running in the loaded state. Nothing can be running when comin
+// starts, so these ones have been interrupted by a comin stop. This is
+// not thread safe.
+func (s *Store) failInterruptedDeployments() {
+	for _, d := range s.persisted.Deployments {
+		if d.Status != StatusToString(Running) {
+			continue
+		}
+		logrus.Infof("store: the deployment %s was running when comin stopped: it is marked as failed", d.Uuid)
+		d.Status = StatusToString(Failed)
+		d.ErrorMsg = "comin stopped while the deployment was running"
+		d.EndedAt = timestamppb.New(time.Now().UTC())
+	}
 }
 
 // migrateGenerationsToSource converts existing Generation objects that have

@@ -304,3 +304,27 @@ func TestGenerationBuildErrorIsAFailure(t *testing.T) {
 	assert.Nil(t, err)
 	assert.Equal(t, BuildFailed.String(), got.BuildStatus)
 }
+
+func TestLoadFailsInterruptedDeployment(t *testing.T) {
+	tmp := t.TempDir()
+	filename := tmp + "/state.json"
+	bk := broker.New()
+	bk.Start()
+
+	// comin stops while this deployment is running
+	s, _ := New(bk, filename, tmp+"/gcroots", 2, 2, 5)
+	d := s.NewDeployment(&protobuf.Generation{Uuid: "1", OutPath: "path-1"}, "switch", "", "", "")
+	assert.Nil(t, s.DeploymentStarted(d.Uuid, "", ""))
+	assert.Equal(t, StatusToString(Running), d.Status)
+
+	s1, _ := New(bk, filename, tmp+"/gcroots", 2, 2, 5)
+	assert.Nil(t, s1.Load())
+	loaded, err := s1.GetDeployment(d.Uuid)
+	assert.Nil(t, err)
+	assert.Equal(t, StatusToString(Failed), loaded.Status)
+	assert.NotEmpty(t, loaded.ErrorMsg)
+	assert.NotNil(t, loaded.EndedAt)
+	for _, l := range s1.DeploymentList() {
+		assert.NotEqual(t, StatusToString(Running), l.Status)
+	}
+}
