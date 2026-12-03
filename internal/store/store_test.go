@@ -304,3 +304,36 @@ func TestGenerationBuildErrorIsAFailure(t *testing.T) {
 	assert.Nil(t, err)
 	assert.Equal(t, BuildFailed.String(), got.BuildStatus)
 }
+
+func TestLoadFailsInterruptedDeployment(t *testing.T) {
+	tmp := t.TempDir()
+	filename := tmp + "/state.json"
+	bk := broker.New()
+	bk.Start()
+
+	// comin stops while one deployment is running, one has not started
+	// yet and one is done
+	s, _ := New(bk, filename, tmp+"/gcroots", 5, 5, 5)
+	done := s.NewDeployment(&protobuf.Generation{Uuid: "1", OutPath: "path-1"}, "switch", "", "", "")
+	assert.Nil(t, s.DeploymentStarted(done.Uuid, "", ""))
+	assert.Nil(t, s.DeploymentFinished(done.Uuid, nil, false, "", "", ""))
+	running := s.NewDeployment(&protobuf.Generation{Uuid: "2", OutPath: "path-2"}, "switch", "", "", "")
+	assert.Nil(t, s.DeploymentStarted(running.Uuid, "", ""))
+	assert.Equal(t, StatusToString(Running), running.Status)
+	notStarted := s.NewDeployment(&protobuf.Generation{Uuid: "3", OutPath: "path-3"}, "switch", "", "", "")
+	assert.Equal(t, StatusToString(Init), notStarted.Status)
+
+	s1, _ := New(bk, filename, tmp+"/gcroots", 5, 5, 5)
+	assert.Nil(t, s1.Load())
+	for _, uuid := range []string{running.Uuid, notStarted.Uuid} {
+		loaded, err := s1.GetDeployment(uuid)
+		assert.Nil(t, err)
+		assert.Equal(t, StatusToString(Failed), loaded.Status)
+		assert.NotEmpty(t, loaded.ErrorMsg)
+		assert.NotNil(t, loaded.EndedAt)
+	}
+	loaded, err := s1.GetDeployment(done.Uuid)
+	assert.Nil(t, err)
+	assert.Equal(t, StatusToString(Done), loaded.Status)
+	assert.Empty(t, loaded.ErrorMsg)
+}
