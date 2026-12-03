@@ -311,20 +311,29 @@ func TestLoadFailsInterruptedDeployment(t *testing.T) {
 	bk := broker.New()
 	bk.Start()
 
-	// comin stops while this deployment is running
-	s, _ := New(bk, filename, tmp+"/gcroots", 2, 2, 5)
-	d := s.NewDeployment(&protobuf.Generation{Uuid: "1", OutPath: "path-1"}, "switch", "", "", "")
-	assert.Nil(t, s.DeploymentStarted(d.Uuid, "", ""))
-	assert.Equal(t, StatusToString(Running), d.Status)
+	// comin stops while one deployment is running, one has not started
+	// yet and one is done
+	s, _ := New(bk, filename, tmp+"/gcroots", 5, 5, 5)
+	done := s.NewDeployment(&protobuf.Generation{Uuid: "1", OutPath: "path-1"}, "switch", "", "", "")
+	assert.Nil(t, s.DeploymentStarted(done.Uuid, "", ""))
+	assert.Nil(t, s.DeploymentFinished(done.Uuid, nil, false, "", "", ""))
+	running := s.NewDeployment(&protobuf.Generation{Uuid: "2", OutPath: "path-2"}, "switch", "", "", "")
+	assert.Nil(t, s.DeploymentStarted(running.Uuid, "", ""))
+	assert.Equal(t, StatusToString(Running), running.Status)
+	notStarted := s.NewDeployment(&protobuf.Generation{Uuid: "3", OutPath: "path-3"}, "switch", "", "", "")
+	assert.Equal(t, StatusToString(Init), notStarted.Status)
 
-	s1, _ := New(bk, filename, tmp+"/gcroots", 2, 2, 5)
+	s1, _ := New(bk, filename, tmp+"/gcroots", 5, 5, 5)
 	assert.Nil(t, s1.Load())
-	loaded, err := s1.GetDeployment(d.Uuid)
-	assert.Nil(t, err)
-	assert.Equal(t, StatusToString(Failed), loaded.Status)
-	assert.NotEmpty(t, loaded.ErrorMsg)
-	assert.NotNil(t, loaded.EndedAt)
-	for _, l := range s1.DeploymentList() {
-		assert.NotEqual(t, StatusToString(Running), l.Status)
+	for _, uuid := range []string{running.Uuid, notStarted.Uuid} {
+		loaded, err := s1.GetDeployment(uuid)
+		assert.Nil(t, err)
+		assert.Equal(t, StatusToString(Failed), loaded.Status)
+		assert.NotEmpty(t, loaded.ErrorMsg)
+		assert.NotNil(t, loaded.EndedAt)
 	}
+	loaded, err := s1.GetDeployment(done.Uuid)
+	assert.Nil(t, err)
+	assert.Equal(t, StatusToString(Done), loaded.Status)
+	assert.Empty(t, loaded.ErrorMsg)
 }
