@@ -167,18 +167,19 @@ func (s *Store) Load() (err error) {
 	return
 }
 
-// failInterruptedDeployments marks as failed the deployments that are
-// still running in the loaded state. Nothing can be running when comin
-// starts, so these ones have been interrupted by a comin stop. This is
-// not thread safe.
+// failInterruptedDeployments marks as failed the deployments that have
+// not reached a terminal status (done or failed) in the loaded state.
+// Nothing can be in progress when comin starts, so these ones have been
+// interrupted by a comin stop. This is not thread safe.
 func (s *Store) failInterruptedDeployments() {
 	for _, d := range s.persisted.Deployments {
-		if d.Status != StatusToString(Running) {
+		switch StringToStatus(d.Status) {
+		case Done, Failed:
 			continue
 		}
-		logrus.Infof("store: the deployment %s was running when comin stopped: it is marked as failed", d.Uuid)
+		logrus.Infof("store: the deployment %s was %s when comin stopped: it is marked as failed", d.Uuid, d.Status)
 		d.Status = StatusToString(Failed)
-		d.ErrorMsg = "comin stopped while the deployment was running"
+		d.ErrorMsg = "comin stopped before the deployment finished"
 		d.EndedAt = timestamppb.New(time.Now().UTC())
 	}
 }
