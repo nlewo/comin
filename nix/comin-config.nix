@@ -16,7 +16,11 @@ rec {
     repository_subdir = cfg.services.comin.repositorySubdir;
     submodules = cfg.services.comin.submodules;
     system_attr = cfg.services.comin.systemAttr;
-    remotes = cfg.services.comin.remotes;
+    remotes = map (r: r // {
+      auth = r.auth // {
+        use_ssh_agent = r.auth.ssh_agent_sock_path != null;
+      };
+    }) cfg.services.comin.remotes;
     exporter = {
       listen_address = cfg.services.comin.exporter.listen_address;
       port = cfg.services.comin.exporter.port;

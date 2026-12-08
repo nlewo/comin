@@ -234,6 +234,14 @@ in
                         key must be present in this file.
                       '';
                     };
+                    ssh_agent_sock_path = mkOption {
+                      type = nullOr str;
+                      default = null;
+                      description = ''
+                        Path to the SSH agent socket for this remote. When set,
+                        enables SSH agent authentication for this remote.
+                      '';
+                    };
                   };
                 };
               };
