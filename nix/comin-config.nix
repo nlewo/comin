@@ -34,6 +34,7 @@ rec {
     build_timeout = cfg.services.comin.buildTimeout;
     build_attempts_limit = cfg.services.comin.buildAttemptsLimit;
     build_retry_timer = cfg.services.comin.buildRetryTimer;
+    allow_force_push_main = cfg.services.comin.allowForcePushMain;
   }
   // (lib.optionalAttrs (cfg.services.comin.sshAllowedSignersPath != null) {
     ssh_allowed_signers_path = cfg.services.comin.sshAllowedSignersPath;

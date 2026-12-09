@@ -28,6 +28,7 @@ type GitConfig struct {
 	GpgPublicKeyPaths     []string
 	SshAllowedSignersPath string
 	Submodules            bool
+	AllowForcePushMain    bool
 }
 
 type Auth struct {
@@ -89,6 +90,7 @@ type Configuration struct {
 	SshAllowedSignersPath string     `yaml:"ssh_allowed_signers_path"`
 	PostDeploymentCommand string     `yaml:"post_deployment_command"`
 	PostBuildCommand      string     `yaml:"post_build_command"`
+	AllowForcePushMain    bool       `yaml:"allow_force_push_main"`
 	BuildConfirmer        Confirmer  `yaml:"build_confirmer"`
 	DeployConfirmer       Confirmer  `yaml:"deploy_confirmer"`
 	Retention             Retention  `yaml:"retention"`

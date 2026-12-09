@@ -76,7 +76,12 @@ func getHeadFromRemoteAndBranch(r repository, remoteName, branchName string, isT
 	}
 
 	if err = hasNotBeenHardReset(r, branchName, isTesting, currentMainHash, head); err != nil {
-		return
+		if !isTesting && r.GitConfig.AllowForcePushMain {
+			logrus.Infof("Force-push detected but ignored due to 'allowForcePushMain' being set")
+			err = nil
+		} else {
+			return
+		}
 	}
 
 	commitObject, err := r.Repository.CommitObject(*head)
