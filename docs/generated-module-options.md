@@ -707,6 +707,28 @@ string
 
 
 
+## services\.comin\.remotes\.\*\.auth\.ssh_agent_sock_path
+
+
+
+Path to the SSH agent socket for this remote\. When set,
+enables SSH agent authentication for this remote\.
+
+
+
+*Type:*
+null or string
+
+
+
+*Default:*
+
+```nix
+null
+```
+
+
+
 ## services\.comin\.remotes\.\*\.auth\.ssh_deploy_key_path
 
 
