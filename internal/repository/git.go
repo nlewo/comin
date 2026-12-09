@@ -1,47 +1,33 @@
 package repository
 
 import (
+	"bytes"
 	"context"
+	"crypto/sha256"
+	"crypto/sha512"
+	"encoding/pem"
+	"errors"
 	"fmt"
+	"io"
+	"net"
+	"os"
+	"strconv"
+	"strings"
 	"time"
+	"unicode"
 
 	"github.com/ProtonMail/go-crypto/openpgp"
 	"github.com/go-git/go-git/v5"
 	gitConfig "github.com/go-git/go-git/v5/config"
 	"github.com/go-git/go-git/v5/plumbing"
 	"github.com/go-git/go-git/v5/plumbing/object"
+	"github.com/go-git/go-git/v5/plumbing/transport"
 	"github.com/go-git/go-git/v5/plumbing/transport/http"
+	"github.com/go-git/go-git/v5/plumbing/transport/ssh"
 	"github.com/nlewo/comin/internal/types"
 	"github.com/sirupsen/logrus"
+	cryptossh "golang.org/x/crypto/ssh"
 )
-
-func RepositoryClone(directory, url, commitId, accessToken string) error {
-	options := &git.CloneOptions{
-		URL:        url,
-		NoCheckout: true,
-	}
-	if accessToken != "" {
-		options.Auth = &http.BasicAuth{
-			Username: "comin",
-			Password: accessToken,
-		}
-	}
-	repository, err := git.PlainClone(directory, false, options)
-	if err != nil {
-		return err
-	}
-	worktree, err := repository.Worktree()
-	if err != nil {
-		return err
-	}
-	err = worktree.Checkout(&git.CheckoutOptions{
-		Hash: plumbing.NewHash(commitId),
-	})
-	if err != nil {
-		return fmt.Errorf("cannot checkout the commit ID %s: '%s'", commitId, err)
-	}
-	return nil
-}
 
 func getRemoteCommitHash(r repository, remote, branch string) *plumbing.Hash {
 	remoteBranch := fmt.Sprintf("refs/remotes/%s/%s", remote, branch)
@@ -58,7 +44,7 @@ func getRemoteCommitHash(r repository, remote, branch string) *plumbing.Hash {
 	return &commitId
 }
 
-func hasNotBeenHardReset(r repository, branchName string, currentMainHash *plumbing.Hash, remoteMainHead *plumbing.Hash) error {
+func hasNotBeenHardReset(r repository, branchName string, isTesting bool, currentMainHash *plumbing.Hash, remoteMainHead *plumbing.Hash) error {
 	if currentMainHash != nil && remoteMainHead != nil && *currentMainHash != *remoteMainHead {
 		var ok bool
 		ok, err := isAncestor(r.Repository, *currentMainHash, *remoteMainHead)
@@ -66,6 +52,11 @@ func hasNotBeenHardReset(r repository, branchName string, currentMainHash *plumb
 			return err
 		}
 		if !ok {
+			if isTesting {
+				// A testing branch can be hard reset as long as it stays on top of the main branch.
+				return fmt.Errorf("this branch is not on top of the main branch: its head '%s' is not on top of '%s'",
+					remoteMainHead.String(), currentMainHash.String())
+			}
 			return fmt.Errorf("this branch has been hard reset: its head '%s' is not on top of '%s'",
 				remoteMainHead.String(), currentMainHash.String())
 		}
@@ -73,7 +64,7 @@ func hasNotBeenHardReset(r repository, branchName string, currentMainHash *plumb
 	return nil
 }
 
-func getHeadFromRemoteAndBranch(r repository, remoteName, branchName, currentMainCommitId string) (newHead plumbing.Hash, msg string, err error) {
+func getHeadFromRemoteAndBranch(r repository, remoteName, branchName string, isTesting bool, currentMainCommitId string) (newHead plumbing.Hash, msg string, err error) {
 	var currentMainHash *plumbing.Hash
 	head := getRemoteCommitHash(r, remoteName, branchName)
 	if head == nil {
@@ -84,9 +75,10 @@ func getHeadFromRemoteAndBranch(r repository, remoteName, branchName, currentMai
 		currentMainHash = &c
 	}
 
-	if err = hasNotBeenHardReset(r, branchName, currentMainHash, head); err != nil {
-		if r.GitConfig.AllowForcePushMain {
+	if err = hasNotBeenHardReset(r, branchName, isTesting, currentMainHash, head); err != nil {
+		if !isTesting && r.GitConfig.AllowForcePushMain {
 			logrus.Infof("Force-push detected but ignored due to 'allowForcePushMain' being set")
+			err = nil
 		} else {
 			return
 		}
@@ -100,24 +92,52 @@ func getHeadFromRemoteAndBranch(r repository, remoteName, branchName, currentMai
 	return *head, commitObject.Message, nil
 }
 
-func hardReset(r repository, newHead plumbing.Hash) error {
-	var w *git.Worktree
-	w, err := r.Repository.Worktree()
+// sshAuth builds the deploy key authentication of the remote
+func sshAuth(remote types.Remote) (*ssh.PublicKeys, error) {
+	sshPubKeyAuth, err := ssh.NewPublicKeysFromFile(remote.Auth.Username, remote.Auth.SshDeployKeyPath, "")
 	if err != nil {
-		return fmt.Errorf("failed to get the worktree")
+		logrus.Errorf("Failed to load SSH private key from '%s': %s", remote.Auth.SshDeployKeyPath, err)
+		return nil, fmt.Errorf("loading SSH private key failed: %s", err)
 	}
-	err = w.Checkout(&git.CheckoutOptions{
-		Hash:  newHead,
-		Force: true,
-	})
+	// Set the host key callback explicitly. Otherwise go-git builds a
+	// default one from $HOME/.ssh/known_hosts, which fails with
+	// "$HOME is not defined" when running as a systemd service.
+	knownHostsPath := remote.Auth.SshKnownHostsPath
+	if knownHostsPath == "" {
+		knownHostsPath = "/etc/ssh/ssh_known_hosts"
+	}
+	knownHosts, err := ssh.NewKnownHostsDb(knownHostsPath)
 	if err != nil {
-		return fmt.Errorf("git reset --hard %s fails: '%s'", newHead, err)
+		logrus.Errorf("Failed to load SSH known_hosts from '%s'", knownHostsPath)
+		return nil, fmt.Errorf("loading SSH known_hosts file failed: %s", knownHostsPath)
 	}
-	return nil
+	endpoint, err := transport.NewEndpoint(remote.URL)
+	if err != nil {
+		return nil, fmt.Errorf("parsing the remote URL '%s' failed: %w", remote.URL, err)
+	}
+	port := endpoint.Port
+	if port == 0 {
+		port = 22
+	}
+	// go-git only negotiates the host key algorithms of known_hosts for its own default callback
+	sshPubKeyAuth.HostKeyCallback = knownHosts.HostKeyCallback()
+	sshPubKeyAuth.HostKeyAlgorithms = knownHosts.HostKeyAlgorithms(net.JoinHostPort(endpoint.Host, strconv.Itoa(port)))
+	return sshPubKeyAuth, nil
 }
 
 // fetch fetches the config.Remote
 func fetch(r repository, remote types.Remote) (err error) {
+	// Installation tokens rotate without restarting Comin or interrupting builds.
+	if remote.Auth.AccessTokenPath != "" {
+		content, err := os.ReadFile(remote.Auth.AccessTokenPath)
+		if err != nil {
+			return fmt.Errorf("reading access token: %w", err)
+		}
+		remote.Auth.AccessToken = strings.TrimSpace(string(content))
+		if remote.Auth.AccessToken == "" {
+			return fmt.Errorf("access token file is empty")
+		}
+	}
 	logrus.Debugf("Fetching remote '%s'", remote.Name)
 	fetchOptions := git.FetchOptions{
 		RemoteName: remote.Name,
@@ -125,11 +145,15 @@ func fetch(r repository, remote types.Remote) (err error) {
 	// TODO: support several authentication methods
 	if remote.Auth.AccessToken != "" {
 		fetchOptions.Auth = &http.BasicAuth{
-			// On GitLab, any non blank username is
-			// working.
-			Username: "comin",
+			Username: remote.Auth.Username,
 			Password: remote.Auth.AccessToken,
 		}
+	} else if remote.Auth.SshDeployKeyPath != "" {
+		sshPubKeyAuth, err := sshAuth(remote)
+		if err != nil {
+			return err
+		}
+		fetchOptions.Auth = sshPubKeyAuth
 	}
 
 	// TODO: we should get a parent context
@@ -171,7 +195,24 @@ func isAncestor(r *git.Repository, base, top plumbing.Hash) (found bool, err err
 }
 
 func repositoryOpen(config types.GitConfig) (r *git.Repository, err error) {
-	r, err = git.PlainInit(config.Path, false)
+	// TODO: this block could removed on release v0.16.0
+	// This has been introduced to handle the non bare repository, created before v0.13.0.
+	// This is required because go-git has some weird behaviors when cloning...
+	r, err = git.PlainOpen(config.Path)
+	if err == nil {
+		cfg, err := r.Config()
+		if err == nil {
+			if !cfg.Core.IsBare {
+				logrus.Infof("git: the repository %s is deleting because it is not a bare repository", config.Path)
+				err := os.RemoveAll(config.Path)
+				if err != nil {
+					logrus.Errorf("git: the repository %s failed to be deleted: ", err)
+				}
+			}
+		}
+	}
+
+	r, err = git.PlainInit(config.Path, true)
 	if err != nil {
 		r, err = git.PlainOpen(config.Path)
 		if err != nil {
@@ -226,21 +267,370 @@ func manageRemote(r *git.Repository, remote types.Remote) error {
 	return nil
 }
 
-func headSignedBy(r *git.Repository, publicKeys []string) (signedBy *openpgp.Entity, err error) {
-	head, _ := r.Head()
-	if head == nil {
-		return nil, fmt.Errorf("repository HEAD should not be nil")
-	}
-	commit, err := r.CommitObject(head.Hash())
+func commitSignedByGPG(r *git.Repository, commitId string, publicKeys []string) (signedBy *openpgp.Entity, err error) {
+	commit, err := r.CommitObject(plumbing.NewHash(commitId))
 	if err != nil {
 		return nil, err
 	}
 	for _, k := range publicKeys {
 		entity, err := commit.Verify(k)
 		if err == nil {
-			logrus.Debugf("Commit %s signed by %s", head.Hash(), entity.PrimaryIdentity().Name)
+			logrus.Debugf("Commit %s signed by %s", commitId, entity.PrimaryIdentity().Name)
 			return entity, nil
 		}
 	}
-	return nil, fmt.Errorf("commit %s is not signed", head.Hash())
+	return nil, fmt.Errorf("commit %s is not signed", commitId)
+}
+
+func commitSignedBy(r *git.Repository, commitId string, gpgPublicKeys []string, sshAllowedSigners []sshAllowedSigner) (string, error) {
+	var verifyErr error
+	if len(gpgPublicKeys) > 0 {
+		entity, err := commitSignedByGPG(r, commitId, gpgPublicKeys)
+		if err == nil {
+			return entity.PrimaryIdentity().Name, nil
+		}
+		verifyErr = errors.Join(verifyErr, err)
+	}
+	if len(sshAllowedSigners) > 0 {
+		signedBy, err := commitSignedBySSH(r, commitId, sshAllowedSigners)
+		if err == nil {
+			return signedBy, nil
+		}
+		verifyErr = errors.Join(verifyErr, err)
+	}
+	if verifyErr != nil {
+		return "", verifyErr
+	}
+	return "", fmt.Errorf("commit %s is not signed", commitId)
+}
+
+type sshAllowedSigner struct {
+	principal  string
+	key        cryptossh.PublicKey
+	namespaces []string
+}
+
+func commitSignedBySSH(r *git.Repository, commitId string, signers []sshAllowedSigner) (string, error) {
+	commit, err := r.CommitObject(plumbing.NewHash(commitId))
+	if err != nil {
+		return "", err
+	}
+	if !strings.HasPrefix(strings.TrimSpace(commit.PGPSignature), "-----BEGIN SSH SIGNATURE-----") {
+		return "", fmt.Errorf("commit %s is not signed with SSH", commitId)
+	}
+
+	signature, err := parseSSHSignature(commit.PGPSignature)
+	if err != nil {
+		return "", fmt.Errorf("commit %s has an invalid SSH signature: %w", commitId, err)
+	}
+	if signature.namespace != "git" {
+		return "", fmt.Errorf("commit %s has SSH signature namespace %q instead of git", commitId, signature.namespace)
+	}
+
+	encoded := &plumbing.MemoryObject{}
+	if err := commit.EncodeWithoutSignature(encoded); err != nil {
+		return "", err
+	}
+	reader, err := encoded.Reader()
+	if err != nil {
+		return "", err
+	}
+	defer reader.Close() // nolint:errcheck
+	payload, err := io.ReadAll(reader)
+	if err != nil {
+		return "", err
+	}
+	signedData, err := sshSignedData(signature.namespace, signature.reserved, signature.hashAlgorithm, payload)
+	if err != nil {
+		return "", err
+	}
+
+	for _, signer := range signers {
+		if !signer.allowsNamespace(signature.namespace) {
+			continue
+		}
+		if !bytes.Equal(signer.key.Marshal(), signature.publicKey) {
+			continue
+		}
+		if err := signer.key.Verify(signedData, signature.signature); err == nil {
+			logrus.Debugf("Commit %s signed by %s", commitId, signer.principal)
+			return signer.principal, nil
+		}
+	}
+	return "", fmt.Errorf("commit %s is not signed", commitId)
+}
+
+func parseSSHAllowedSigners(allowedSigners string) ([]sshAllowedSigner, error) {
+	signers := []sshAllowedSigner{}
+	for lineNumber, line := range strings.Split(allowedSigners, "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		principalField, rest, ok := splitFirstField(line)
+		if !ok {
+			return nil, fmt.Errorf("failed to read the SSH allowed signer on line %d", lineNumber+1)
+		}
+		principal, err := sshPrincipalFromPatternList(principalField)
+		if err != nil {
+			return nil, fmt.Errorf("failed to read the SSH allowed signer on line %d: %w", lineNumber+1, err)
+		}
+		options, keyInput, err := splitSSHAllowedSignersRest(rest)
+		if err != nil {
+			return nil, fmt.Errorf("failed to read the SSH allowed signer on line %d: %w", lineNumber+1, err)
+		}
+		namespaces, err := sshNamespacesFromOptions(options)
+		if err != nil {
+			return nil, fmt.Errorf("failed to read the SSH allowed signer on line %d: %w", lineNumber+1, err)
+		}
+		key, _, keyOptions, keyRest, err := cryptossh.ParseAuthorizedKey([]byte(keyInput))
+		if err != nil {
+			return nil, fmt.Errorf("failed to read the SSH allowed signer on line %d: %w", lineNumber+1, err)
+		}
+		if len(keyOptions) > 0 {
+			return nil, fmt.Errorf("failed to read the SSH allowed signer on line %d: unsupported SSH allowed signer option %q", lineNumber+1, keyOptions[0])
+		}
+		if strings.TrimSpace(string(keyRest)) != "" {
+			return nil, fmt.Errorf("failed to read the SSH allowed signer on line %d: unsupported trailing data", lineNumber+1)
+		}
+		if _, ok := key.(*cryptossh.Certificate); ok {
+			return nil, fmt.Errorf("failed to read the SSH allowed signer on line %d: SSH certificates are not supported", lineNumber+1)
+		}
+		signers = append(signers, sshAllowedSigner{
+			principal:  principal,
+			key:        key,
+			namespaces: namespaces,
+		})
+	}
+	if len(signers) == 0 {
+		return nil, fmt.Errorf("no SSH allowed signers found")
+	}
+	return signers, nil
+}
+
+func splitFirstField(line string) (string, string, bool) {
+	i := strings.IndexFunc(line, unicode.IsSpace)
+	if i < 0 {
+		return "", "", false
+	}
+	return line[:i], strings.TrimLeftFunc(line[i:], unicode.IsSpace), true
+}
+
+func splitSSHAllowedSignersRest(rest string) (string, string, error) {
+	first, remaining, err := splitSSHToken(rest)
+	if err != nil {
+		return "", "", err
+	}
+	if first == "" {
+		return "", "", fmt.Errorf("missing SSH public key")
+	}
+	if isSSHPublicKeyType(first) {
+		return "", rest, nil
+	}
+	if remaining == "" {
+		return "", "", fmt.Errorf("missing SSH public key")
+	}
+	return first, remaining, nil
+}
+
+func splitSSHToken(s string) (string, string, error) {
+	inQuote := false
+	for i, r := range s {
+		if r == '"' {
+			inQuote = !inQuote
+			continue
+		}
+		if unicode.IsSpace(r) && !inQuote {
+			return s[:i], strings.TrimLeftFunc(s[i:], unicode.IsSpace), nil
+		}
+	}
+	if inQuote {
+		return "", "", fmt.Errorf("unterminated quote")
+	}
+	return s, "", nil
+}
+
+func isSSHPublicKeyType(token string) bool {
+	return strings.HasPrefix(token, "ssh-") ||
+		strings.HasPrefix(token, "ecdsa-") ||
+		strings.HasPrefix(token, "sk-")
+}
+
+func sshPrincipalFromPatternList(patternList string) (string, error) {
+	principals := strings.Split(patternList, ",")
+	for _, principal := range principals {
+		if !isSupportedSSHPattern(principal) {
+			return "", fmt.Errorf("unsupported SSH principal pattern %q", principal)
+		}
+	}
+	return principals[0], nil
+}
+
+func sshNamespacesFromOptions(options string) ([]string, error) {
+	var namespaces []string
+	if options == "" {
+		return nil, nil
+	}
+	seenNamespaces := false
+	optionTokens, err := splitSSHOptionTokens(options)
+	if err != nil {
+		return nil, err
+	}
+	for _, option := range optionTokens {
+		if strings.HasPrefix(option, "namespaces=") {
+			if seenNamespaces {
+				return nil, fmt.Errorf("duplicate SSH namespaces option")
+			}
+			seenNamespaces = true
+			value, err := parseSSHOptionValue(strings.TrimPrefix(option, "namespaces="))
+			if err != nil {
+				return nil, err
+			}
+			namespaces = []string{}
+			for _, namespace := range strings.Split(value, ",") {
+				if !isSupportedSSHPattern(namespace) {
+					return nil, fmt.Errorf("unsupported SSH namespace pattern %q", namespace)
+				}
+				namespaces = append(namespaces, namespace)
+			}
+			continue
+		}
+		return nil, fmt.Errorf("unsupported SSH allowed signer option %q", option)
+	}
+	return namespaces, nil
+}
+
+func splitSSHOptionTokens(options string) ([]string, error) {
+	tokens := []string{}
+	start := 0
+	inQuote := false
+	for i, r := range options {
+		if r == '"' {
+			inQuote = !inQuote
+			continue
+		}
+		if r == ',' && !inQuote {
+			token := options[start:i]
+			if token == "" {
+				return nil, fmt.Errorf("unsupported SSH allowed signer option %q", token)
+			}
+			tokens = append(tokens, token)
+			start = i + 1
+		}
+	}
+	if inQuote {
+		return nil, fmt.Errorf("unterminated quote")
+	}
+	token := options[start:]
+	if token == "" {
+		return nil, fmt.Errorf("unsupported SSH allowed signer option %q", token)
+	}
+	return append(tokens, token), nil
+}
+
+func parseSSHOptionValue(value string) (string, error) {
+	if !strings.HasPrefix(value, "\"") || !strings.HasSuffix(value, "\"") || strings.Contains(value, "\\") {
+		return "", fmt.Errorf("unsupported SSH namespace pattern %q", value)
+	}
+	return strings.TrimSuffix(strings.TrimPrefix(value, "\""), "\""), nil
+}
+
+func isSupportedSSHPattern(pattern string) bool {
+	return pattern != "" && pattern == strings.TrimSpace(pattern) && (pattern == "*" || !strings.ContainsAny(pattern, "*?!\"'"))
+}
+
+func (s sshAllowedSigner) allowsNamespace(namespace string) bool {
+	if len(s.namespaces) == 0 {
+		return true
+	}
+	for _, allowed := range s.namespaces {
+		if allowed == namespace || allowed == "*" {
+			return true
+		}
+	}
+	return false
+}
+
+type sshCommitSignature struct {
+	publicKey     []byte
+	namespace     string
+	reserved      string
+	hashAlgorithm string
+	signature     *cryptossh.Signature
+}
+
+type sshSignatureWire struct {
+	Version       uint32
+	PublicKey     []byte
+	Namespace     string
+	Reserved      string
+	HashAlgorithm string
+	Signature     []byte
+}
+
+type sshSignedDataWire struct {
+	Namespace     string
+	Reserved      string
+	HashAlgorithm string
+	Hash          []byte
+}
+
+func parseSSHSignature(signature string) (*sshCommitSignature, error) {
+	block, _ := pem.Decode([]byte(strings.TrimSpace(signature)))
+	if block == nil || block.Type != "SSH SIGNATURE" {
+		return nil, fmt.Errorf("not an SSH signature")
+	}
+	if !bytes.HasPrefix(block.Bytes, []byte("SSHSIG")) {
+		return nil, fmt.Errorf("missing SSH signature magic")
+	}
+
+	var wire sshSignatureWire
+	if err := cryptossh.Unmarshal(block.Bytes[len("SSHSIG"):], &wire); err != nil {
+		return nil, err
+	}
+	if wire.Version != 1 {
+		return nil, fmt.Errorf("unsupported SSH signature version %d", wire.Version)
+	}
+	if _, err := cryptossh.ParsePublicKey(wire.PublicKey); err != nil {
+		return nil, err
+	}
+
+	sshSignature := &cryptossh.Signature{}
+	if err := cryptossh.Unmarshal(wire.Signature, sshSignature); err != nil {
+		return nil, err
+	}
+	// OpenSSH refuses SHA-1 based signature algorithms for SSH signatures.
+	// "ssh-dss" spelled out to avoid referencing the deprecated ssh.KeyAlgoDSA constant.
+	if sshSignature.Format == cryptossh.KeyAlgoRSA || sshSignature.Format == "ssh-dss" {
+		return nil, fmt.Errorf("unsupported SSH signature algorithm %q", sshSignature.Format)
+	}
+
+	return &sshCommitSignature{
+		publicKey:     wire.PublicKey,
+		namespace:     wire.Namespace,
+		reserved:      wire.Reserved,
+		hashAlgorithm: wire.HashAlgorithm,
+		signature:     sshSignature,
+	}, nil
+}
+
+func sshSignedData(namespace, reserved, hashAlgorithm string, payload []byte) ([]byte, error) {
+	var digest []byte
+	switch hashAlgorithm {
+	case "sha256":
+		sum := sha256.Sum256(payload)
+		digest = sum[:]
+	case "sha512":
+		sum := sha512.Sum512(payload)
+		digest = sum[:]
+	default:
+		return nil, fmt.Errorf("unsupported SSH signature hash algorithm %q", hashAlgorithm)
+	}
+
+	return append([]byte("SSHSIG"), cryptossh.Marshal(sshSignedDataWire{
+		Namespace:     namespace,
+		Reserved:      reserved,
+		HashAlgorithm: hashAlgorithm,
+		Hash:          digest,
+	})...), nil
 }

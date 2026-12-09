@@ -65,10 +65,23 @@ configuration to the new machine.
 ## Check Git commit signatures
 
 The option `services.comin.gpgPublicKeyPaths` allows to declare a list
-of GPG public keys. If `services.comin.gpgPublicKeyPaths != []`, comin **only** evaluates commits signed
-by one of these GPG keys. Note only the last commit needs to be signed.
+of GPG public keys. If `services.comin.gpgPublicKeyPaths != []` or
+`services.comin.sshAllowedSignersPath` is set, comin only evaluates commits
+signed by a configured commit-signing trust source. Note only the last commit
+needs to be signed.
 
 The file containing a GPG public key has to be created with `gpg --armor  --export alice@cyb.org`.
+
+The option `services.comin.sshAllowedSignersPath` can also be used to verify
+SSH-signed commits with an OpenSSH allowed signers file. For example:
+
+```text
+alice@example.org ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAA...
+bob@example.org ssh-ed25519 AAAAC3NzaC1lZDI1NTE5BBBB...
+```
+
+comin supports public key entries and the optional `namespaces=` restriction;
+other allowed signers options are rejected.
 
 
 ## How to deploy a nix-darwin configuration
@@ -77,3 +90,62 @@ When comin is running on a Darwin system, it automatically builds and
 deploys a configuration found in the flake output
 `darwinConfigurations.hostname`. So, you only need to set this flake
 output and run comin on the target machine.
+
+
+## How to use comin without Nix flake
+
+comin supports deploying configuration from a repository that doesn't
+use Nix flake. Here is a configuration example:
+
+```nix
+services.comin = {
+  repositoryType = "nix";
+  systemAttr = "your.nixos.configuration.attribute";
+  ...
+  ...
+}
+```
+
+Please note this is currently not supported by for nix-darwin configurations.
+
+## Deployments and profiles retention policy
+
+comin tracks deployments in its persisent storage. It uses these
+deployment entries to add and remove system profiles which are
+consumed by bootloaders to install boot menu entries.
+
+First of all, comin always keep the current switched deployment and
+the current booted deployment.
+
+Then, comin maintains 3 lists of deployments. These lists are updated
+when a deployment is created or updated. In the comin configuration,
+you can specify the capacity for each of these lists. These three lists are
+
+1. The most recent successful deployments generating a boot entry
+   (deployment with the operation `boot` or `switch`). It also
+   deduplicates storepaths in order to keep a minimum number of
+   distinct deployments.
+   - The size of this list is controlled with the option `retention.deployment_boot_entry_capacity`
+2. The most recent successful deployments 
+   - The size of this list is controlled with the option `retention.deployment_successful_capacity`
+3. The most recent deployments of any type
+   - The size of this list is controlled with the option `retention.deployment_capacity`
+
+A deployment can appear in several lists, when it satisfies several
+criteria.
+
+## What happen on /var/lib/comin deletion
+
+comin store a state file in the `/var/lib/comin` directory. Here are
+the consequencies:
+
+- comin no longer knows the last deployed commit ID. It would then be
+  possible for an attacker to hard reset the remote repository main
+  branch. If you signed your commits, an attacker could then rollback
+  the repository to a previous signed commit, which could contains
+  CVEs.
+- comin no longer knows the deployment history. On the next
+  deployment, it would then no longer able to generate boot entries
+  for previous deployments. However, if you delete the
+  `/var/lib/comin` directory, the current booted entry would still be
+  present in the boot menu.

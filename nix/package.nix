@@ -2,7 +2,7 @@
   lib,
   buildGoModule,
   git,
-  makeWrapper,
+  makeBinaryWrapper,
   writeTextFile,
 }:
 
@@ -24,23 +24,26 @@ in
 
 buildGoModule rec {
   pname = "comin";
-  version = "0.8.0";
+  version = "0.14.0";
   nativeCheckInputs = [ git ];
+  # We run tests in the go-test derivation to speedup the comin build
+  doCheck = false;
   src = lib.fileset.toSource {
     root = ../.;
     fileset = lib.fileset.unions [
       ../cmd
       ../internal
+      ../pkg
       ../go.mod
       ../go.sum
       ../main.go
     ];
   };
-  vendorHash = "sha256-I4ePkYhuvotmvv8ghLcAm5QWlWHVa/BU2Picbyggy90=";
+  vendorHash = "sha256-TZuj67Ln3VT5a69aL+Wjtx8ZRw5KbPRVSbve/Jo5TpQ=";
   ldflags = [
     "-X github.com/nlewo/comin/cmd.version=${version}"
   ];
-  nativeBuildInputs = [ makeWrapper ];
+  nativeBuildInputs = [ makeBinaryWrapper ];
   postInstall = ''
     # This is because Nix needs Git at runtime by the go-git library
     wrapProgram $out/bin/comin --set GIT_CONFIG_SYSTEM ${gitConfigFile} --prefix PATH : ${lib.makeBinPath [ git ]}

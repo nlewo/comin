@@ -1,3 +1,10 @@
+## assertions
+
+*Type:*
+anything
+
+
+
 ## services\.comin\.enable
 
 
@@ -12,7 +19,10 @@ boolean
 
 
 *Default:*
-` false `
+
+```nix
+false
+```
 
 
 
@@ -30,11 +40,147 @@ null or package
 
 
 *Default:*
-` "pkgs.comin or comin.packages.\${system}.default or null" `
+
+```nix
+"pkgs.comin or comin.packages.\${system}.default or null"
+```
+
+
+
+## services\.comin\.buildAttemptsLimit
+
+
+
+Maximum number of build attempts before giving up\. When set to 0,
+comin will retry forever on build failures\.
+
+
+
+*Type:*
+signed integer
+
+
+
+*Default:*
+
+```nix
+0
+```
+
+
+
+## services\.comin\.buildConfirmer
+
+
+
+The confirmer options for the build\.
+
+
+
+*Type:*
+submodule
+
+
+
+*Default:*
+
+```nix
+{ }
+```
+
+
+
+## services\.comin\.buildConfirmer\.autoconfirm_duration
+
+
+
+The autoconfirm timer duration in seconds\. After this
+duration, the action is automatically confirmed\.
+
+
+
+*Type:*
+signed integer
+
+
+
+*Default:*
+
+```nix
+120
+```
+
+
+
+## services\.comin\.buildConfirmer\.mode
+
+
+
+The confirmer mode\. “without” immediately confirms
+without any user interaction\. “manual” requires a user
+confirmation\. “auto” automatically confirms after
+waiting for the autoconfirm_duration\.
+
+
+
+*Type:*
+one of “without”, “auto”, “manual”
+
+
+
+*Default:*
+
+```nix
+"without"
+```
+
+
+
+## services\.comin\.buildRetryTimer
+
+
+
+Duration in seconds between each build retry attempt\.
+
+
+
+*Type:*
+signed integer
+
+
+
+*Default:*
+
+```nix
+30
+```
+
+
+
+## services\.comin\.buildTimeout
+
+
+
+Maximum duration in seconds for a Nix build before comin cancels it\.
+
+
+
+*Type:*
+signed integer
+
+
+
+*Default:*
+
+```nix
+1800
+```
 
 
 
 ## services\.comin\.debug
+
+
 
 Whether to run comin in debug mode\. Be careful, secrets are shown!\.
 
@@ -46,7 +192,149 @@ boolean
 
 
 *Default:*
-` false `
+
+```nix
+false
+```
+
+
+
+## services\.comin\.deployConfirmer
+
+
+
+The confirmer options for the deployment\.
+
+
+
+*Type:*
+submodule
+
+
+
+*Default:*
+
+```nix
+{ }
+```
+
+
+
+## services\.comin\.deployConfirmer\.autoconfirm_duration
+
+
+
+The autoconfirm timer duration in seconds\. After this
+duration, the action is automatically confirmed\.
+
+
+
+*Type:*
+signed integer
+
+
+
+*Default:*
+
+```nix
+120
+```
+
+
+
+## services\.comin\.deployConfirmer\.mode
+
+
+
+The confirmer mode\. “without” immediately confirms
+without any user interaction\. “manual” requires a user
+confirmation\. “auto” automatically confirms after
+waiting for the autoconfirm_duration\.
+
+
+
+*Type:*
+one of “without”, “auto”, “manual”
+
+
+
+*Default:*
+
+```nix
+"without"
+```
+
+
+
+## services\.comin\.desktop\.enable
+
+
+
+Whether to enable Whether to run the comin desktop service\. This user service send notifications over DBus…
+
+
+
+*Type:*
+boolean
+
+
+
+*Default:*
+
+```nix
+false
+```
+
+
+
+*Example:*
+
+```nix
+true
+```
+
+
+
+## services\.comin\.desktop\.title
+
+
+
+The notification title\.
+
+
+
+*Type:*
+string
+
+
+
+*Default:*
+
+```nix
+"comin"
+```
+
+
+
+## services\.comin\.evalTimeout
+
+
+
+Maximum duration in seconds for a Nix evaluation (flake/nix eval)
+before comin cancels it\.
+
+
+
+*Type:*
+signed integer
+
+
+
+*Default:*
+
+```nix
+1800
+```
 
 
 
@@ -64,7 +352,10 @@ submodule
 
 
 *Default:*
-` { } `
+
+```nix
+{ }
+```
 
 
 
@@ -82,7 +373,10 @@ string
 
 
 *Default:*
-` "" `
+
+```nix
+""
+```
 
 
 
@@ -100,7 +394,10 @@ boolean
 
 
 *Default:*
-` false `
+
+```nix
+false
+```
 
 
 
@@ -118,25 +415,10 @@ signed integer
 
 
 *Default:*
-` 4243 `
 
-
-
-## services\.comin\.flakeSubdirectory
-
-
-
-Subdirectory in the repository, containing flake\.nix\.
-
-
-
-*Type:*
-string
-
-
-
-*Default:*
-` "." `
+```nix
+4243
+```
 
 
 
@@ -154,7 +436,94 @@ list of string
 
 
 *Default:*
-` [ ] `
+
+```nix
+[ ]
+```
+
+
+
+## services\.comin\.grpc
+
+
+
+Options for the gRPC server\.
+
+
+
+*Type:*
+submodule
+
+
+
+*Default:*
+
+```nix
+{ }
+```
+
+
+
+## services\.comin\.grpc\.unix_socket_group
+
+
+
+Group owner for the Unix socket\. If empty, no group change is performed\.
+
+
+
+*Type:*
+string
+
+
+
+*Default:*
+
+```nix
+"users"
+```
+
+
+
+## services\.comin\.grpc\.unix_socket_mode
+
+
+
+File permissions for the Unix socket (in octal)\.
+
+
+
+*Type:*
+string
+
+
+
+*Default:*
+
+```nix
+"0770"
+```
+
+
+
+## services\.comin\.grpc\.unix_socket_path
+
+
+
+Path to the Unix socket for gRPC communication\.
+
+
+
+*Type:*
+string
+
+
+
+*Default:*
+
+```nix
+"/run/comin-grpc.sock"
+```
 
 
 
@@ -176,7 +545,10 @@ string
 
 
 *Default:*
-` config.networking.hostName `
+
+```nix
+config.networking.hostName
+```
 
 
 
@@ -202,19 +574,23 @@ null or string
 
 
 *Default:*
-` null `
+
+```nix
+null
+```
 
 
 
-## services\.comin\.postDeploymentCommand
+## services\.comin\.postBuildCommand
 
 
 
 A path to a script executed after each
-deployment\. comin provides to the script the following
-environment variables: ` COMIN_GIT_SHA `, ` COMIN_GIT_REF `,
-` COMIN_GIT_MSG `, ` COMIN_HOSTNAME `, ` COMIN_FLAKE_URL `,
-` COMIN_GENERATION `, ` COMIN_STATUS ` and ` COMIN_ERROR_MSG `\.
+build (including builds that are already in the Nix store)\.
+comin provides to the script the same environment variables as
+for the post deployment command, with ` COMIN_PHASE ` set to
+` build `\. The ` COMIN_STATUS ` is one of ` built `, ` failed ` or
+` already built `\.
 
 
 
@@ -224,13 +600,52 @@ null or absolute path
 
 
 *Default:*
-` null `
+
+```nix
+null
+```
 
 
 
 *Example:*
 
+```nix
+pkgs.writers.writeBash "post-build" "echo $COMIN_GIT_SHA";
+
 ```
+
+
+
+## services\.comin\.postDeploymentCommand
+
+
+
+A path to a script executed after each
+deployment\. comin provides to the script the following
+environment variables: ` COMIN_PHASE ` (set to ` deploy `),
+` COMIN_GIT_SHA `, ` COMIN_GIT_REF `, ` COMIN_GIT_MSG `,
+` COMIN_HOSTNAME `, ` COMIN_GENERATION `, ` COMIN_STATUS `
+(one of ` init `, ` running `, ` done ` or ` failed `) and
+` COMIN_ERROR_MSG `\.
+
+
+
+*Type:*
+null or absolute path
+
+
+
+*Default:*
+
+```nix
+null
+```
+
+
+
+*Example:*
+
+```nix
 pkgs.writers.writeBash "post" "echo $COMIN_GIT_SHA";
 
 ```
@@ -264,7 +679,10 @@ submodule
 
 
 *Default:*
-` { } `
+
+```nix
+{ }
+```
 
 
 
@@ -282,7 +700,78 @@ string
 
 
 *Default:*
-` "" `
+
+```nix
+""
+```
+
+
+
+## services\.comin\.remotes\.\*\.auth\.ssh_deploy_key_path
+
+
+
+Path to the SSH private key used to authenticate to the Git remote\.
+
+
+
+*Type:*
+string
+
+
+
+*Default:*
+
+```nix
+""
+```
+
+
+
+## services\.comin\.remotes\.\*\.auth\.ssh_known_hosts_path
+
+
+
+Path to the known_hosts file used to verify the SSH
+host key of the Git remote\. Defaults to
+/etc/ssh/ssh_known_hosts when unset\. The remote’s host
+key must be present in this file\.
+
+
+
+*Type:*
+string
+
+
+
+*Default:*
+
+```nix
+""
+```
+
+
+
+## services\.comin\.remotes\.\*\.auth\.username
+
+
+
+The username used to authenticate to the Git
+remote repository\. Note that any non empty
+username is valid on GitLab and GitHub\.
+
+
+
+*Type:*
+string
+
+
+
+*Default:*
+
+```nix
+"comin"
+```
 
 
 
@@ -300,7 +789,10 @@ submodule
 
 
 *Default:*
-` { } `
+
+```nix
+{ }
+```
 
 
 
@@ -318,7 +810,10 @@ submodule
 
 
 *Default:*
-` { } `
+
+```nix
+{ }
+```
 
 
 
@@ -336,7 +831,31 @@ string
 
 
 *Default:*
-` "main" `
+
+```nix
+"main"
+```
+
+
+
+## services\.comin\.remotes\.\*\.branches\.main\.operation
+
+
+
+The switch-to-configuration operation to do on this branch\.
+
+
+
+*Type:*
+one of “switch”, “test”, “boot”
+
+
+
+*Default:*
+
+```nix
+"switch"
+```
 
 
 
@@ -354,7 +873,10 @@ submodule
 
 
 *Default:*
-` { } `
+
+```nix
+{ }
+```
 
 
 
@@ -372,7 +894,31 @@ string
 
 
 *Default:*
-` testing-${config.services.comin.hostname} `
+
+```nix
+testing-${config.services.comin.hostname}
+```
+
+
+
+## services\.comin\.remotes\.\*\.branches\.testing\.operation
+
+
+
+The switch-to-configuration operation to do on this branch\.
+
+
+
+*Type:*
+one of “switch”, “test”, “boot”
+
+
+
+*Default:*
+
+```nix
+"test"
+```
 
 
 
@@ -403,7 +949,10 @@ submodule
 
 
 *Default:*
-` { } `
+
+```nix
+{ }
+```
 
 
 
@@ -421,7 +970,10 @@ signed integer
 
 
 *Default:*
-` 60 `
+
+```nix
+60
+```
 
 
 
@@ -439,7 +991,10 @@ signed integer
 
 
 *Default:*
-` 300 `
+
+```nix
+300
+```
 
 
 
@@ -455,3 +1010,198 @@ The URL of the repository\.
 string
 
 
+
+## services\.comin\.repositorySubdir
+
+
+
+Subdirectory in the repository, containing a default\.nix or a flake\.nix file\.
+
+
+
+*Type:*
+string
+
+
+
+*Default:*
+
+```nix
+"."
+```
+
+
+
+## services\.comin\.repositoryType
+
+
+
+The type of the repository to fetch\. It can either contains a flake or a classical Nix expression\.
+
+
+
+*Type:*
+one of “flake”, “nix”
+
+
+
+*Default:*
+
+```nix
+"flake"
+```
+
+
+
+## services\.comin\.retention
+
+
+
+The deployments and profiles retention policyes\.
+
+
+
+*Type:*
+submodule
+
+
+
+*Default:*
+
+```nix
+{ }
+```
+
+
+
+## services\.comin\.retention\.deployment_any_capacity
+
+
+
+Total number of deployments to keep\. Includes all deployments
+regardless of status (including failed deployments)\.
+
+
+
+*Type:*
+signed integer
+
+
+
+*Default:*
+
+```nix
+5
+```
+
+
+
+## services\.comin\.retention\.deployment_boot_entry_capacity
+
+
+
+Number of boot entries to keep\. Controls how many successful
+deployments generating boot entries (boot or switch operations)
+with unique storepaths are retained\.
+
+
+
+*Type:*
+signed integer
+
+
+
+*Default:*
+
+```nix
+3
+```
+
+
+
+## services\.comin\.retention\.deployment_successful_capacity
+
+
+
+Number of successful deployments to keep\. Includes all deployments
+with status=done, regardless of operation type\.
+
+
+
+*Type:*
+signed integer
+
+
+
+*Default:*
+
+```nix
+3
+```
+
+
+
+## services\.comin\.sshAllowedSignersPath
+
+
+
+An OpenSSH allowed signers file path used to verify SSH-signed Git commits\.
+
+
+
+*Type:*
+null or string
+
+
+
+*Default:*
+
+```nix
+null
+```
+
+
+
+## services\.comin\.submodules
+
+
+
+Whether to fetch and include Git submodules when cloning the repository\.
+When enabled, this adds ?submodules=1 to the flake URL\.
+
+
+
+*Type:*
+boolean
+
+
+
+*Default:*
+
+```nix
+false
+```
+
+
+
+## services\.comin\.systemAttr
+
+
+
+This is the attribute containing the machine toplevel
+attribute\. Note this is only used when the repositoryType is
+‘nix’\. When the repository type is ‘flake’, the attribute is
+derived from the hostname\.
+
+
+
+*Type:*
+null or string
+
+
+
+*Default:*
+
+```nix
+null
+```

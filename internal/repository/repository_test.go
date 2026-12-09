@@ -41,6 +41,7 @@ func TestNew(t *testing.T) {
 
 func TestNewGpg(t *testing.T) {
 	gitConfig := types.GitConfig{
+		Path:              t.TempDir(),
 		GpgPublicKeyPaths: []string{"./fail.public", "./test.public"},
 	}
 	r, err := New(gitConfig, "", prometheus.New())
@@ -48,10 +49,29 @@ func TestNewGpg(t *testing.T) {
 	assert.Equal(t, 2, len(r.gpgPubliKeys))
 
 	gitConfig = types.GitConfig{
+		Path:              t.TempDir(),
 		GpgPublicKeyPaths: []string{"./fail.public", "./test.public", "./invalid.public"},
 	}
 	_, err = New(gitConfig, "", prometheus.New())
 	assert.ErrorContains(t, err, "failed to read the GPG public key")
+}
+
+func TestNewSSHAllowedSigners(t *testing.T) {
+	dir := t.TempDir()
+	allowedSignersPath := dir + "/allowed_signers"
+	assert.Nil(t, os.WriteFile(allowedSignersPath, []byte(""), 0644))
+
+	gitConfig := types.GitConfig{
+		Path:                  t.TempDir(),
+		SshAllowedSignersPath: allowedSignersPath,
+	}
+	_, err := New(gitConfig, "", prometheus.New())
+	assert.ErrorContains(t, err, "failed to read the SSH allowed signers file")
+
+	assert.Nil(t, os.WriteFile(allowedSignersPath, []byte("ssh@example.com "+testSSHPublicKey), 0644))
+	r, err := New(gitConfig, "", prometheus.New())
+	assert.Nil(t, err)
+	assert.NotEmpty(t, r.sshAllowedSigners)
 }
 
 func TestPreferMain(t *testing.T) {
@@ -260,7 +280,7 @@ func TestMultipleRemote(t *testing.T) {
 	// r2/main: c1 - c2 - c3
 	r.Fetch([]string{"r1", "r2"})
 	_ = r.Update()
-	assert.Equal(t, HeadCommitId(r.Repository), r.RepositoryStatus.SelectedCommitId)
+	assert.Equal(t, HeadCommitId(r1), r.RepositoryStatus.SelectedCommitId)
 	assert.Equal(t, "main", r.RepositoryStatus.SelectedBranchName)
 	assert.Equal(t, "r1", r.RepositoryStatus.SelectedRemoteName)
 
@@ -443,7 +463,7 @@ func TestWithoutTesting(t *testing.T) {
 	var err error
 	r1Dir := t.TempDir()
 	cominRepositoryDir := t.TempDir()
-	_, err = initRemoteRepostiory(r1Dir, false)
+	r1, err := initRemoteRepostiory(r1Dir, false)
 	assert.Nil(t, err)
 	gitConfig := types.GitConfig{
 		Path: cominRepositoryDir,
@@ -467,7 +487,7 @@ func TestWithoutTesting(t *testing.T) {
 
 	r.Fetch([]string{"r1"})
 	_ = r.Update()
-	assert.Equal(t, HeadCommitId(r.Repository), r.RepositoryStatus.SelectedCommitId)
+	assert.Equal(t, HeadCommitId(r1), r.RepositoryStatus.SelectedCommitId)
 	assert.Equal(t, "main", r.RepositoryStatus.SelectedBranchName)
 	assert.Equal(t, "r1", r.RepositoryStatus.SelectedRemoteName)
 }
@@ -501,14 +521,14 @@ func TestRepositoryUpdateMain(t *testing.T) {
 	// The remote repository is initially checkouted
 	r.Fetch([]string{"origin"})
 	_ = r.Update()
-	assert.Equal(t, HeadCommitId(r.Repository), r.RepositoryStatus.SelectedCommitId)
+	assert.Equal(t, HeadCommitId(remoteRepository), r.RepositoryStatus.SelectedCommitId)
 	assert.Equal(t, "main", r.RepositoryStatus.SelectedBranchName)
 	assert.Equal(t, "origin", r.RepositoryStatus.SelectedRemoteName)
 
 	// Without any new remote commits, the local repository is not updated
 	r.Fetch([]string{"origin"})
 	_ = r.Update()
-	assert.Equal(t, HeadCommitId(r.Repository), r.RepositoryStatus.SelectedCommitId)
+	assert.Equal(t, HeadCommitId(remoteRepository), r.RepositoryStatus.SelectedCommitId)
 	assert.Equal(t, "main", r.RepositoryStatus.SelectedBranchName)
 	assert.Equal(t, "origin", r.RepositoryStatus.SelectedRemoteName)
 
@@ -560,7 +580,7 @@ func TestRepositoryUpdateHardResetMain(t *testing.T) {
 	// The remote repository is initially checkouted
 	r.Fetch([]string{"origin"})
 	_ = r.Update()
-	assert.Equal(t, HeadCommitId(r.Repository), r.RepositoryStatus.SelectedCommitId)
+	assert.Equal(t, HeadCommitId(remoteRepository), r.RepositoryStatus.SelectedCommitId)
 	assert.Equal(t, "main", r.RepositoryStatus.SelectedBranchName)
 	assert.Equal(t, "origin", r.RepositoryStatus.SelectedRemoteName)
 
@@ -619,7 +639,7 @@ func TestRepositoryUpdateTesting(t *testing.T) {
 	// The remote repository is initially checkouted on main
 	r.Fetch([]string{"origin"})
 	_ = r.Update()
-	assert.Equal(t, HeadCommitId(r.Repository), r.RepositoryStatus.SelectedCommitId)
+	assert.Equal(t, HeadCommitId(remoteRepository), r.RepositoryStatus.SelectedCommitId)
 	assert.Equal(t, "main", r.RepositoryStatus.SelectedBranchName)
 	assert.Equal(t, "origin", r.RepositoryStatus.SelectedRemoteName)
 
@@ -713,6 +733,41 @@ func TestTestingHardReset(t *testing.T) {
 	assert.Equal(t, cMain, r.RepositoryStatus.SelectedCommitId)
 	assert.Equal(t, "main", r.RepositoryStatus.SelectedBranchName)
 	assert.Equal(t, "r1", r.RepositoryStatus.SelectedRemoteName)
+
+	// r1/main: c1 - c2 - *c3
+	// r1/testing: c1 - *c2
+	// The testing branch is reset to a commit that is not on top of main.
+	mainCommit, _ := r1.CommitObject(plumbing.NewHash(cMain))
+	ref = plumbing.NewHashReference("refs/heads/testing", mainCommit.ParentHashes[0])
+	_ = r1.Storer.SetReference(ref)
+	r.Fetch([]string{"r1"})
+	err = r.Update()
+	assert.Nil(t, err)
+	assert.Contains(t, r.RepositoryStatus.Remotes[0].Testing.ErrorMsg, "not on top of the main branch")
+	assert.NotContains(t, r.RepositoryStatus.Remotes[0].Testing.ErrorMsg, "hard reset")
+}
+
+func TestFetchSshBadKeyPath(t *testing.T) {
+	r1Dir := t.TempDir()
+	cominRepositoryDir := t.TempDir()
+	_, _ = initRemoteRepostiory(r1Dir, true)
+	gitConfig := types.GitConfig{
+		Path: cominRepositoryDir,
+		Remotes: []types.Remote{{
+			Name: "r1",
+			URL:  r1Dir,
+			Auth: types.Auth{
+				SshDeployKeyPath: "/nonexistent/key",
+				Username:         "git",
+			},
+			Branches: types.Branches{Main: types.Branch{Name: "main"}},
+			Timeout:  30,
+		}},
+	}
+	r, err := New(gitConfig, "", prometheus.New())
+	assert.Nil(t, err)
+	r.Fetch([]string{"r1"})
+	assert.NotEmpty(t, r.RepositoryStatus.Remotes[0].FetchErrorMsg)
 }
 
 func TestUpdateGpg(t *testing.T) {
@@ -785,4 +840,35 @@ func TestUpdateGpg(t *testing.T) {
 	assert.False(t, r.RepositoryStatus.SelectedCommitSigned.GetValue())
 	assert.Equal(t, "", r.RepositoryStatus.SelectedCommitSignedBy)
 	assert.False(t, r.RepositoryStatus.SelectedCommitShouldBeSigned.GetValue())
+}
+
+func TestUpdateSSHSigning(t *testing.T) {
+	dir, allowedSignersPath, cMain := initSSHSignedRemoteRepository(t)
+	cominRepositoryDir := t.TempDir()
+
+	gitConfig := types.GitConfig{
+		Path:                  cominRepositoryDir,
+		SshAllowedSignersPath: allowedSignersPath,
+		Remotes: []types.Remote{
+			{
+				Name: "r1",
+				URL:  dir,
+				Branches: types.Branches{
+					Main: types.Branch{
+						Name: "main",
+					},
+				},
+				Timeout: 30,
+			},
+		},
+	}
+	r, err := New(gitConfig, "", prometheus.New())
+	assert.Nil(t, err)
+	r.Fetch([]string{"r1"})
+	err = r.Update()
+	assert.Nil(t, err)
+	assert.Equal(t, cMain, r.RepositoryStatus.SelectedCommitId)
+	assert.True(t, r.RepositoryStatus.SelectedCommitSigned.GetValue())
+	assert.Equal(t, "ssh@example.com", r.RepositoryStatus.SelectedCommitSignedBy)
+	assert.True(t, r.RepositoryStatus.SelectedCommitShouldBeSigned.GetValue())
 }

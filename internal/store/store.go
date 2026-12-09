@@ -2,103 +2,84 @@ package store
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"sync"
+	"time"
 
-	"github.com/nlewo/comin/internal/protobuf"
+	"github.com/google/uuid"
+	"github.com/nlewo/comin/internal/broker"
+	"github.com/nlewo/comin/internal/types"
+	"github.com/nlewo/comin/internal/utils"
+	"github.com/nlewo/comin/pkg/protobuf"
 	"github.com/sirupsen/logrus"
 	"google.golang.org/protobuf/encoding/protojson"
+	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
-type State struct {
-	Deployments []*protobuf.Deployment `json:"deployments"`
-	Generations []*protobuf.Generation `json:"generations"`
-}
-
-type Data struct {
-	Version string `json:"version"`
-	// Deployments are order from the most recent to older
-	Deployments []*protobuf.Deployment `json:"deployments"`
-	Generations []*protobuf.Generation `json:"generations"`
-}
-
 type Store struct {
-	data             *protobuf.Store
-	mu               sync.Mutex
-	filename         string
-	generationGcRoot string
-	capacityMain     int
-	capacityTesting  int
+	persisted          *protobuf.Store
+	mu                 sync.Mutex
+	filename           string
+	generationGcRoot   string
+	bootEntryCapacity  int
+	successfulCapacity int
+	anyCapacity        int
 
 	lastEvalStarted   *protobuf.Generation
 	lastEvalFinished  *protobuf.Generation
 	lastBuildStarted  *protobuf.Generation
 	lastBuildFinished *protobuf.Generation
+
+	broker *broker.Broker
 }
 
-func New(filename, gcRootsDir string, capacityMain, capacityTesting int) (*Store, error) {
+func New(broker *broker.Broker, filename, gcRootsDir string, bootEntryCapacity, successfulCapacity, anyCapacity int) (*Store, error) {
+	if bootEntryCapacity < 1 {
+		return nil, fmt.Errorf("store: bootEntryCapacity cannot be < 1")
+	}
+	if successfulCapacity < 1 {
+		return nil, fmt.Errorf("store: successfulCapacity cannot be < 1")
+	}
+	if anyCapacity < 1 {
+		return nil, fmt.Errorf("store: anyCapacity cannot be < 1")
+	}
+
 	data := &protobuf.Store{
-		Deployments: make([]*protobuf.Deployment, 0),
-		Generations: make([]*protobuf.Generation, 0),
+		Deployments:                  make([]*protobuf.Deployment, 0),
+		Generations:                  make([]*protobuf.Generation, 0),
+		Deployer:                     &protobuf.DeployerState{},
+		DeploymentBootEntryCapacity:  int32(bootEntryCapacity),
+		DeploymentSuccessfulCapacity: int32(successfulCapacity),
+		DeploymentAnyCapacity:        int32(anyCapacity),
 	}
 	st := Store{
-		filename:         filename,
-		generationGcRoot: gcRootsDir + "/last-built-generation",
-		capacityMain:     capacityMain,
-		capacityTesting:  capacityTesting,
-		data:             data,
+		filename:           filename,
+		generationGcRoot:   gcRootsDir + "/last-built-generation",
+		bootEntryCapacity:  bootEntryCapacity,
+		successfulCapacity: successfulCapacity,
+		anyCapacity:        anyCapacity,
+		persisted:          data,
+		broker:             broker,
 	}
-	if err := os.MkdirAll(gcRootsDir, os.ModeDir); err != nil {
+	if err := os.MkdirAll(gcRootsDir, 0755); err != nil {
 		return nil, err
 	}
+	logrus.Infof("store: init with generationGcRoot=%s deploymentBootEntryCapacity=%d deploymentSuccessfulCapacity=%d deploymentAnyCapacity=%d", st.generationGcRoot, bootEntryCapacity, successfulCapacity, anyCapacity)
+
 	return &st, nil
 }
 
 func (s *Store) GetState() *protobuf.Store {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.data
-}
-
-func (s *Store) DeploymentInsertAndCommit(dpl *protobuf.Deployment) (ok bool, evicted *protobuf.Deployment) {
-	ok, evicted = s.DeploymentInsert(dpl)
-	if ok {
-		logrus.Infof("store: the deployment %s has been removed from store.json file", evicted.Uuid)
-	}
-	if err := s.Commit(); err != nil {
-		logrus.Errorf("Error while commiting the store.json file: %s", err)
-		return
-	}
-	logrus.Infof("store: the new deployment %s has been commited to store.json file", dpl.Uuid)
-	return
-}
-
-// DeploymentInsert inserts a deployment and return an evicted
-// deployment because the capacity has been reached.
-func (s *Store) DeploymentInsert(dpl *protobuf.Deployment) (getsEvicted bool, evicted *protobuf.Deployment) {
-	var qty, older int
-	capacity := s.capacityMain
-	if IsTesting(dpl) {
-		capacity = s.capacityTesting
-	}
-	for i, d := range s.data.Deployments {
-		if IsTesting(dpl) == IsTesting(d) {
-			older = i
-			qty += 1
-		}
-	}
-	// If the capacity is reached, we remove the older elements
-	if qty >= capacity {
-		evicted = s.data.Deployments[older]
-		getsEvicted = true
-		s.data.Deployments = append(s.data.Deployments[:older], s.data.Deployments[older+1:]...)
-	}
-	s.data.Deployments = append([]*protobuf.Deployment{dpl}, s.data.Deployments...)
-	return
+	return s.persisted
 }
 
 func (s *Store) DeploymentList() []*protobuf.Deployment {
-	return s.data.Deployments
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.persisted.Deployments
 }
 
 func (s *Store) LastDeployment() (ok bool, d *protobuf.Deployment) {
@@ -108,34 +89,196 @@ func (s *Store) LastDeployment() (ok bool, d *protobuf.Deployment) {
 	return
 }
 
+func (s *Store) DeployerUpdate(state *protobuf.DeployerState) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.persisted.Deployer = state
+	s.Commit()
+}
+
 func (s *Store) Load() (err error) {
 	var data protobuf.Store
 	content, err := os.ReadFile(s.filename)
 	if errors.Is(err, os.ErrNotExist) {
-		return nil
+		logrus.Infof("store: the store file %s doesn't exist and will be initialized", s.filename)
+		err = nil
 	} else if err != nil {
 		return
+	} else {
+		unmarshaler := protojson.UnmarshalOptions{}
+		err = unmarshaler.Unmarshal(content, &data)
+		if err != nil {
+			return
+		}
 	}
-	unmarshaler := protojson.UnmarshalOptions{}
-	err = unmarshaler.Unmarshal(content, &data)
-	if err != nil {
-		return
+	if s.persisted != nil {
+		s.compareAndLogCapacities(&data, s.persisted)
 	}
-	s.data = &data
-	logrus.Infof("store: loaded %d deployments from %s", len(s.data.Deployments), s.filename)
+	// We update stored capacities with the ones provided by the comin configuration
+	data.DeploymentAnyCapacity = s.persisted.DeploymentAnyCapacity
+	data.DeploymentBootEntryCapacity = s.persisted.DeploymentBootEntryCapacity
+	data.DeploymentSuccessfulCapacity = s.persisted.DeploymentSuccessfulCapacity
+	s.persisted = &data
+
+	logrus.Infof("store: loaded %d deployments from %s", len(s.persisted.Deployments), s.filename)
+	if s.persisted.Deployer == nil {
+		s.persisted.Deployer = &protobuf.DeployerState{}
+	}
+
+	s.failInterruptedDeployments()
+
+	booted, current := utils.GetBootedAndCurrentStorepaths()
+
+	// If the booted deployment has not been found in the deployment persisted list, we create a dummy one. This could happen when starting from an empty store.json file.
+	if s.GetDeploymentByOutpath(booted) == nil {
+		d := &protobuf.Deployment{
+			Uuid: uuid.New().String(),
+			Generation: &protobuf.Generation{
+				OutPath: booted,
+			},
+			Operation: types.OperationBoot,
+			Reason:    "Dummy deployment because not found in the deployment list",
+			Status:    StatusToString(Done),
+		}
+		logrus.Infof("store: dummy deployment %s created for the currently booted storepath %s", d.Uuid, d.Generation.OutPath)
+		s.persisted.Deployments = append(s.persisted.Deployments, d)
+	}
+
+	// If the booted deployment has not been found in the deployment persisted list, we create a dummy one. This could happen when starting from an empty store.json file.
+	if s.GetDeploymentByOutpath(current) == nil {
+		d := &protobuf.Deployment{
+			Uuid: uuid.New().String(),
+			Generation: &protobuf.Generation{
+				OutPath: current,
+			},
+			Operation: types.OperationSwitch,
+			Reason:    "Dummy deployment because not found in the deployment list",
+			Status:    StatusToString(Done),
+		}
+		logrus.Infof("store: dummy deployment %s created for the currently switched storepath %s", d.Uuid, d.Generation.OutPath)
+		s.persisted.Deployments = append(s.persisted.Deployments, d)
+	}
+
+	s.updateDataDeployments(booted, current, nil)
+
+	// Migrate existing Generation objects to use Source.Git
+	s.migrateGenerationsToSource()
+
 	return
 }
 
-func (s *Store) Commit() (err error) {
+// failInterruptedDeployments marks as failed the deployments that have
+// not reached a terminal status (done or failed) in the loaded state.
+// Nothing can be in progress when comin starts, so these ones have been
+// interrupted by a comin stop. This is not thread safe.
+func (s *Store) failInterruptedDeployments() {
+	for _, d := range s.persisted.Deployments {
+		switch StringToStatus(d.Status) {
+		case Done, Failed:
+			continue
+		}
+		logrus.Infof("store: the deployment %s was %s when comin stopped: it is marked as failed", d.Uuid, d.Status)
+		d.Status = StatusToString(Failed)
+		d.ErrorMsg = "comin stopped before the deployment finished"
+		d.EndedAt = timestamppb.New(time.Now().UTC())
+	}
+}
+
+// migrateGenerationsToSource converts existing Generation objects that have
+// attributes directly to the new format with Source.Git
+// TODO: remove this migration path in release v0.17.0
+func (s *Store) migrateGenerationsToSource() {
+	// Migrate generations in the Generations list
+	for _, g := range s.persisted.Generations {
+		// Only migrate if Source is not already set
+		if g.Source == nil {
+			// Check if any of the old fields have values
+			if g.RepositorySubdir != "" || g.SystemAttr != "" || g.Hostname != "" || // nolint
+				g.SelectedRemoteUrl != "" || g.SelectedRemoteName != "" || g.SelectedBranchName != "" || // nolint
+				g.SelectedCommitId != "" || g.SelectedCommitMsg != "" || g.MainCommitId != "" || // nolint
+				g.MainRemoteName != "" || g.MainBranchName != "" { // nolint
+
+				g.Source = &protobuf.Source{
+					Source: &protobuf.Source_Git{
+						Git: &protobuf.Git{
+							RepositorySubdir:        g.RepositorySubdir,        // nolint
+							SystemAttr:              g.SystemAttr,              // nolint
+							Hostname:                g.Hostname,                // nolint
+							SelectedRemoteUrl:       g.SelectedRemoteUrl,       // nolint
+							SelectedRemoteName:      g.SelectedRemoteName,      // nolint
+							SelectedBranchName:      g.SelectedBranchName,      // nolint
+							SelectedCommitId:        g.SelectedCommitId,        // nolint
+							SelectedCommitMsg:       g.SelectedCommitMsg,       // nolint
+							SelectedBranchIsTesting: g.SelectedBranchIsTesting, // nolint
+							MainCommitId:            g.MainCommitId,            // nolint
+							MainRemoteName:          g.MainRemoteName,          // nolint
+							MainBranchName:          g.MainBranchName,          // nolint
+						},
+					},
+				}
+				logrus.Infof("store: migrated generation %s to use Source.Git", g.Uuid)
+			}
+		}
+	}
+
+	// Migrate generations in Deployments
+	for _, d := range s.persisted.Deployments {
+		if d.Generation != nil && d.Generation.Source == nil {
+			// Check if any of the old fields have values
+			if d.Generation.RepositorySubdir != "" || d.Generation.SystemAttr != "" || d.Generation.Hostname != "" || // nolint
+				d.Generation.SelectedRemoteUrl != "" || d.Generation.SelectedRemoteName != "" || d.Generation.SelectedBranchName != "" || // nolint
+				d.Generation.SelectedCommitId != "" || d.Generation.SelectedCommitMsg != "" || d.Generation.MainCommitId != "" || // nolint
+				d.Generation.MainRemoteName != "" || d.Generation.MainBranchName != "" { // nolint
+
+				d.Generation.Source = &protobuf.Source{
+					Source: &protobuf.Source_Git{
+						Git: &protobuf.Git{
+							RepositorySubdir:        d.Generation.RepositorySubdir,        // nolint
+							SystemAttr:              d.Generation.SystemAttr,              // nolint
+							Hostname:                d.Generation.Hostname,                // nolint
+							SelectedRemoteUrl:       d.Generation.SelectedRemoteUrl,       // nolint
+							SelectedRemoteName:      d.Generation.SelectedRemoteName,      // nolint
+							SelectedBranchName:      d.Generation.SelectedBranchName,      // nolint
+							SelectedCommitId:        d.Generation.SelectedCommitId,        // nolint
+							SelectedCommitMsg:       d.Generation.SelectedCommitMsg,       // nolint
+							SelectedBranchIsTesting: d.Generation.SelectedBranchIsTesting, // nolint
+							MainCommitId:            d.Generation.MainCommitId,            // nolint
+							MainRemoteName:          d.Generation.MainRemoteName,          // nolint
+							MainBranchName:          d.Generation.MainBranchName,          // nolint
+						},
+					},
+				}
+				logrus.Infof("store: migrated deployment generation %s to use Source.Git", d.Generation.Uuid)
+			}
+		}
+	}
+}
+
+func (s *Store) Commit() {
 	marshaler := protojson.MarshalOptions{
 		UseProtoNames:   true,
 		EmitUnpopulated: true,
 		AllowPartial:    true,
 	}
-	buf, err := marshaler.Marshal(s.data)
+	buf, err := marshaler.Marshal(s.persisted)
 	if err != nil {
+		logrus.Errorf("store: cannot marshal store.data: %s", err)
 		return
 	}
 	err = os.WriteFile(s.filename, buf, 0644)
-	return
+	if err != nil {
+		logrus.Errorf("store: cannot write store.data to %s: %s", s.filename, err)
+	}
+}
+
+func (s *Store) compareAndLogCapacities(old, new *protobuf.Store) {
+	if old.DeploymentBootEntryCapacity != new.DeploymentBootEntryCapacity {
+		logrus.Infof("store: deploymentBootEntryCapacity changed from %d to %d", old.DeploymentBootEntryCapacity, new.DeploymentBootEntryCapacity)
+	}
+	if old.DeploymentSuccessfulCapacity != new.DeploymentSuccessfulCapacity {
+		logrus.Infof("store: deploymentSuccessfulCapacity changed from %d to %d", old.DeploymentSuccessfulCapacity, new.DeploymentSuccessfulCapacity)
+	}
+	if old.DeploymentAnyCapacity != new.DeploymentAnyCapacity {
+		logrus.Infof("store: deploymentAnyCapacity changed from %d to %d", old.DeploymentAnyCapacity, new.DeploymentAnyCapacity)
+	}
 }

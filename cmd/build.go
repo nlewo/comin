@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"os"
 	"runtime"
 
 	"github.com/nlewo/comin/internal/executor"
@@ -15,13 +16,13 @@ var buildCmd = &cobra.Command{
 	Run: func(cmd *cobra.Command, args []string) {
 		ctx := cmd.Context()
 		hosts := make([]string, 1)
-		var configurationAttr string
+		var systemAttr string
 		if runtime.GOOS == "darwin" {
-			configurationAttr = "darwinConfigurations"
+			systemAttr = "darwinConfigurations"
 		} else {
-			configurationAttr = "nixosConfigurations"
+			systemAttr = "nixosConfigurations"
 		}
-		executor, _ := executor.NewNixExecutor(configurationAttr)
+		executor, _ := executor.NewGitNixFlake(systemAttr, ".", false)
 		if hostname != "" {
 			hosts[0] = hostname
 		} else {
@@ -34,7 +35,7 @@ var buildCmd = &cobra.Command{
 			if err != nil {
 				logrus.Errorf("Failed to evaluate the configuration '%s': '%s'", host, err)
 			}
-			err = executor.Build(ctx, drvPath)
+			err = executor.Build(ctx, drvPath, os.Stdout, os.Stdin)
 			if err != nil {
 				logrus.Errorf("Failed to build the configuration '%s': '%s'", host, err)
 			}
