@@ -92,14 +92,14 @@ func showDerivationWithNix(ctx context.Context, directory, systemAttr string, st
 	var stdoutBuf bytes.Buffer
 
 	// This is to create the .drv file
-	toplevel := fmt.Sprintf("%s.toplevel", systemAttr)
+	toplevel := fmt.Sprintf("%s.config.system.build.toplevel", systemAttr)
 	err = runNixCommand(ctx, "nix-instantiate", []string{directory, "-A", toplevel}, &NopWriteCloser{Writer: &stdoutBuf}, &NopWriteCloser{Writer: stderr})
 	if err != nil {
 		return
 	}
 
 	// This is to get some useful values such as the drvPath, outPath and the machineId
-	exprTpl := `let imported = import %s; default = if builtins.typeOf imported == "lambda" then imported {} else imported; machineId=if default.%s.config.services.comin.machineId == null then "" else default.%s.config.services.comin.machineId;  in "${default.%s.toplevel.drvPath};${default.%s.toplevel.outPath};${machineId}"`
+	exprTpl := `let imported = import %s; default = if builtins.typeOf imported == "lambda" then imported {} else imported; machineId=if default.%s.config.services.comin.machineId == null then "" else default.%s.config.services.comin.machineId;  in "${default.%s.config.system.build.toplevel.drvPath};${default.%s.config.system.build.toplevel.outPath};${machineId}"`
 	expr := fmt.Sprintf(exprTpl, directory, systemAttr, systemAttr, systemAttr, systemAttr)
 
 	// --raw is not supported by Lyx and --json doesn't work with Nix...
