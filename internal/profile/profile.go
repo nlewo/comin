@@ -48,6 +48,12 @@ func removeProfiles(systemProfileDir string, profileName string, bootEntryProfil
 		logrus.Errorf("profile: can not read the default profile %s: %s", defaultProfile, err)
 		return
 	}
+	// nix-env points the profile at its current generation with a
+	// relative link ("comin-12-link"), while entries are compared by
+	// their full path below, so resolve it against the profile dir.
+	if !path.IsAbs(defaultTarget) {
+		defaultTarget = path.Join(systemProfileDir, defaultTarget)
+	}
 	bootEntryProfilePaths = append(bootEntryProfilePaths, defaultTarget)
 	for _, entry := range profilePaths {
 		// we don't want to remove the default profile entry
