@@ -64,3 +64,25 @@ func TestGarbageCollectProfiles(t *testing.T) {
 	slices.Sort(entries)
 	assert.Equal(t, expected, entries)
 }
+
+// nix-env links a profile to its current generation with a relative
+// target, e.g. comin -> comin-2-link.
+func TestGarbageCollectProfilesRelativeDefaultLink(t *testing.T) {
+	systemProfilePath := t.TempDir()
+	storePath := t.TempDir()
+	for _, n := range []string{"1", "2", "3"} {
+		_, _ = os.Create(storePath + "/comin-" + n)
+		_ = os.Symlink(storePath+"/comin-"+n, systemProfilePath+"/comin-"+n+"-link")
+	}
+	_ = os.Symlink("comin-2-link", systemProfilePath+"/comin")
+
+	removeProfiles(systemProfilePath, "comin", []string{systemProfilePath + "/comin-3-link"})
+
+	dirEntries, _ := os.ReadDir(systemProfilePath)
+	entries := []string{}
+	for _, d := range dirEntries {
+		entries = append(entries, d.Name())
+	}
+	slices.Sort(entries)
+	assert.Equal(t, []string{"comin", "comin-2-link", "comin-3-link"}, entries)
+}
