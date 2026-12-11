@@ -90,6 +90,15 @@ func TestParseDerivationWithFlake(t *testing.T) {
 	assert.Nil(t, err)
 }
 
+func TestParseDerivationWithFlakeNoDerivation(t *testing.T) {
+	// An output without exactly one derivation used to panic on keys[0]
+	// (empty) or pick an arbitrary derivation (several).
+	for _, out := range []string{`{}`, `null`, `{"version": 4, "derivations": {}}`, `{"a.drv": {}, "b.drv": {}}`} {
+		_, _, err := parseDerivationWithFlake(*bytes.NewBufferString(out))
+		assert.Error(t, err, out)
+	}
+}
+
 func TestGetExpectedMachineId(t *testing.T) {
 	tests := []struct {
 		name         string

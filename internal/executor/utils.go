@@ -137,11 +137,13 @@ func parseDerivationWithFlake(buf bytes.Buffer) (drvPath string, outPath string,
 		}
 	}
 
-	keys := make([]string, 0, len(output))
-	for key := range output {
-		keys = append(keys, key)
+	if len(output) != 1 {
+		return "", "", fmt.Errorf("expected exactly one derivation, got %d", len(output))
 	}
-	drvKey := keys[0]
+	var drvKey string
+	for key := range output {
+		drvKey = key
+	}
 	outPath = output[drvKey].Outputs.Out.Path
 	// derivation jsons do not contain store directory anymore since nix 2.32
 	// see https://nix.dev/manual/nix/2.32/release-notes/rl-2.32.html#:~:text=derivation%20json%20format%20now%20uses%20store%20path%20basenames%20only
