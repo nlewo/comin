@@ -83,8 +83,8 @@ func (s *Store) DeploymentList() []*protobuf.Deployment {
 }
 
 func (s *Store) LastDeployment() (ok bool, d *protobuf.Deployment) {
-	if len(s.DeploymentList()) > 1 {
-		return true, s.DeploymentList()[0]
+	if deployments := s.DeploymentList(); len(deployments) > 0 {
+		return true, deployments[0]
 	}
 	return
 }

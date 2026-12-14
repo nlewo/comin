@@ -215,6 +215,21 @@ func TestLastDeployment(t *testing.T) {
 	assert.Equal(t, "2", last.Generation.Uuid)
 }
 
+func TestLastDeploymentSingle(t *testing.T) {
+	tmp := t.TempDir()
+	bk := broker.New()
+	bk.Start()
+	s, _ := New(bk, tmp+"/state.json", tmp+"/gcroots", 2, 2, 5)
+	// A store holding a single deployment, e.g. one loaded from a
+	// state file where the booted and current deployment are the same.
+	s.persisted.Deployments = []*protobuf.Deployment{
+		{Uuid: "d1", Generation: &protobuf.Generation{Uuid: "1"}},
+	}
+	ok, last := s.LastDeployment()
+	assert.True(t, ok)
+	assert.Equal(t, "1", last.Generation.Uuid)
+}
+
 func TestNewGeneration(t *testing.T) {
 	tmp := t.TempDir()
 	bk := broker.New()
