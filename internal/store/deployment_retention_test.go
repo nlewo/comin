@@ -1,7 +1,6 @@
 package store
 
 import (
-	"slices"
 	"testing"
 	"time"
 
@@ -15,41 +14,6 @@ func uuids(dpls []*protobuf.Deployment) (uuids []string) {
 		uuids = append(uuids, d.Uuid)
 	}
 	return
-}
-
-// retentionUuids collects all unique UUIDs from the retention results (current, booted, bootEntries, successful, any)
-// and returns them as a sorted slice for easy comparison in tests.
-func retentionUuids(current, booted *protobuf.Deployment, bootEntries, successful, any []*protobuf.Deployment) []string {
-	seen := make(map[string]struct{})
-	var uuids []string
-
-	add := func(uuid string) {
-		if uuid != "" {
-			if _, exists := seen[uuid]; !exists {
-				seen[uuid] = struct{}{}
-				uuids = append(uuids, uuid)
-			}
-		}
-	}
-
-	if current != nil {
-		add(current.Uuid)
-	}
-	if booted != nil {
-		add(booted.Uuid)
-	}
-	for _, d := range bootEntries {
-		add(d.Uuid)
-	}
-	for _, d := range successful {
-		add(d.Uuid)
-	}
-	for _, d := range any {
-		add(d.Uuid)
-	}
-
-	slices.Sort(uuids)
-	return uuids
 }
 
 // TestDeploymentRetentionMinimal tests the retention policy with minimal capacity settings.

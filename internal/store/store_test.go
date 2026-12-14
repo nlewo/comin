@@ -49,7 +49,7 @@ func TestLastDeploymentSingle(t *testing.T) {
 	tmp := t.TempDir()
 	bk := broker.New()
 	bk.Start()
-	s, _ := New(bk, tmp+"/state.json", tmp+"/gcroots", 2, 2, 5)
+	s, _ := New(bk, tmp+"/state.json", tmp+"/gcroots", 2, 2, 5, 5)
 	// A store holding a single deployment, e.g. one loaded from a
 	// state file where the booted and current deployment are the same.
 	s.persisted.Deployments = []*protobuf.Deployment{
@@ -158,7 +158,7 @@ func TestLoadFailsInterruptedDeployment(t *testing.T) {
 
 	// comin stops while one deployment is running, one has not started
 	// yet and one is done
-	s, _ := New(bk, filename, tmp+"/gcroots", 5, 5, 5)
+	s, _ := New(bk, filename, tmp+"/gcroots", 5, 5, 5, 5)
 	done := s.NewDeployment(&protobuf.Generation{Uuid: "1", OutPath: "path-1"}, "switch", "", "", "")
 	assert.Nil(t, s.DeploymentStarted(done.Uuid, "", ""))
 	assert.Nil(t, s.DeploymentFinished(done.Uuid, nil, false, "", "", ""))
@@ -168,7 +168,7 @@ func TestLoadFailsInterruptedDeployment(t *testing.T) {
 	notStarted := s.NewDeployment(&protobuf.Generation{Uuid: "3", OutPath: "path-3"}, "switch", "", "", "")
 	assert.Equal(t, StatusToString(Init), notStarted.Status)
 
-	s1, _ := New(bk, filename, tmp+"/gcroots", 5, 5, 5)
+	s1, _ := New(bk, filename, tmp+"/gcroots", 5, 5, 5, 5)
 	assert.Nil(t, s1.Load())
 	for _, uuid := range []string{running.Uuid, notStarted.Uuid} {
 		loaded, err := s1.GetDeployment(uuid)

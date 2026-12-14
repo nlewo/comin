@@ -334,15 +334,15 @@ in
           type = types.nullOr types.str;
           default = null;
           description = ''
-            The expected machine-id of the machine configured by
-            comin. If not null, the configuration is only deployed
-            when this specified machine-id is equal to the actual
-            machine-id.
-            This is mainly useful for server migration: this allows
-            to migrate a configuration from a machine to another
-            machine (with different hardware for instance) without
-           impacting both.
-            Note it is only used by comin at evaluation.
+             The expected machine-id of the machine configured by
+             comin. If not null, the configuration is only deployed
+             when this specified machine-id is equal to the actual
+             machine-id.
+             This is mainly useful for server migration: this allows
+             to migrate a configuration from a machine to another
+             machine (with different hardware for instance) without
+            impacting both.
+             Note it is only used by comin at evaluation.
           '';
         };
         gpgPublicKeyPaths = mkOption {
@@ -497,7 +497,7 @@ in
                 default = 12;
                 description = ''
                   Maximum number of deployments to keep in
-                  total. TThis is used to control the number of
+                  total. This is used to control the number of
                   deployment kept in the history, even if they have
                   been garbage collected.
                   This must to be higher than
