@@ -37,10 +37,24 @@ in
         assertion = package == null -> lib.elem system (lib.attrNames self.packages);
         message = "comin: ${system} is not supported by the Flake.";
       }
+      # Assert that all remotes with ssh_agent_sock_path set have the same value
+      {
+        assertion =
+          let
+            remotesWithSock = lib.filter (r: r.auth.ssh_agent_sock_path != null) cfg.services.comin.remotes;
+            uniquePaths = lib.unique (map (r: r.auth.ssh_agent_sock_path) remotesWithSock);
+          in
+          lib.length uniquePaths <= 1;
+        message = "comin: all remotes must use the same ssh_agent_sock_path value";
+      }
     ]
     ++ lib.forEach cfg.services.comin.remotes (remote: {
       assertion = !(remote.auth.access_token_path != "" && remote.auth.ssh_deploy_key_path != "");
       message = "comin: remote `${remote.name}` sets both `auth.access_token_path` and `auth.ssh_deploy_key_path`; set at most one.";
+    })
+    ++ lib.forEach cfg.services.comin.remotes (remote: {
+      assertion = !(remote.auth.ssh_agent_sock_path != null && remote.auth.ssh_deploy_key_path != "");
+      message = "comin: remote `${remote.name}` sets both `auth.ssh_agent_sock_path` and `auth.ssh_deploy_key_path`; set at most one.";
     });
 
     systemd.user.services.comin-desktop = lib.mkIf cfg.services.comin.desktop.enable {
@@ -70,7 +84,17 @@ in
       // cfg.networking.proxy.envVars
       // (lib.optionalAttrs (cfg.services.comin.submodules && remoteWithAuth != null) {
         GIT_ASKPASS = gitAskpass;
-      });
+      })
+      # Set SSH_AUTH_SOCK if any remote has ssh_agent_sock_path configured
+      // (lib.optionalAttrs
+        (builtins.any (r: r.auth.ssh_agent_sock_path != null) cfg.services.comin.remotes)
+        {
+          SSH_AUTH_SOCK =
+            (builtins.elemAt (builtins.filter (
+              r: r.auth.ssh_agent_sock_path != null
+            ) cfg.services.comin.remotes) 0).auth.ssh_agent_sock_path;
+        }
+      );
       serviceConfig = {
         ExecStart =
           (lib.getExe package)

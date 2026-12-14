@@ -36,6 +36,7 @@ type Auth struct {
 	SshDeployKeyPath  string `yaml:"ssh_deploy_key_path"`
 	SshKnownHostsPath string `yaml:"ssh_known_hosts_path"`
 	Username          string
+	UseSSHAgent       bool   `yaml:"use_ssh_agent"`
 }
 
 type Branch struct {
