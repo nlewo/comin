@@ -67,6 +67,7 @@ documentation](https://github.com/nlewo/comin/blob/main/docs/generated-module-op
 
 ## Documentation
 
+- [Release notes](./docs/release-notes.md)
 - [Howtos](./docs/howtos.md)
 - [Advanced Configuraion](./docs/advanced-config.md)
 - [Authentication](./docs/authentication.md)
