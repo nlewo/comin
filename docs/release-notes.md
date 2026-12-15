@@ -4,6 +4,52 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [v0.15.0] - 2026-12-15
+
+### Added
+
+- **Post-build command support**: Run custom commands after successful builds ([#188](https://github.com/nlewo/comin/pull/188), [#199](https://github.com/nlewo/comin/pull/199))
+- **Builder retry mechanism**: Configurable retry duration and build attempts limit ([#203](https://github.com/nlewo/comin/pull/203), [#209](https://github.com/nlewo/comin/pull/209), [#218](https://github.com/nlewo/comin/pull/218))
+- **Default NixOS module**: Added default module for easier NixOS integration ([#226](https://github.com/nlewo/comin/pull/226))
+- **Darwin system profile support**: System profile activation for macOS ([#232](https://github.com/nlewo/comin/pull/232), [#239](https://github.com/nlewo/comin/pull/239))
+- **SSH agent support**: Reintroduced SSH agent for Git operations ([#252](https://github.com/nlewo/comin/pull/252))
+- **Host key algorithms negotiation**: Support for negotiating SSH host key algorithms from known_hosts ([#249](https://github.com/nlewo/comin/pull/249))
+- **Desktop notifications**: Notify when reboot is pending at connection ([#247](https://github.com/nlewo/comin/pull/247))
+- **Access token reloading**: Reload access tokens before each fetch ([#242](https://github.com/nlewo/comin/pull/242))
+- **gRPC socket permissions**: Exposed permissions and group configuration for gRPC socket ([#218](https://github.com/nlewo/comin/pull/218))
+
+### Changed
+
+- **Desktop notifications**: Set application name from --title flag
+
+### Fixed
+
+- Desktop service crash-loop on startup notification failure
+- Builder didn't resume after being suspended
+- Race conditions in builder
+- Deployment latest submit command
+- Testing branch error message
+- Don't record builds cancelled by newer commits as failed
+- SSH host key algorithms negotiation
+
+### Contributors
+
+- Akshay Kakatkar ([@KakatkarAkshay](https://github.com/KakatkarAkshay))
+- Antoine Eiche ([@nlewo](https://github.com/nlewo))
+- asymmetric ([@asymmetric](https://github.com/asymmetric))
+- gitman-101111 ([@gitman-101111](https://github.com/gitman-101111))
+- John Merchant ([@johnmerchant](https://github.com/johnmerchant))
+- kleinbem ([@kleinbem](https://github.com/kleinbem))
+- Kohei Wada ([@Kohei-Wada](https://github.com/Kohei-Wada))
+- Lorenzo Manacorda ([@LorenzoManacorda](https://github.com/LorenzoManacorda))
+- Lucas ([@Keyruu](https://github.com/Keyruu))
+- LuoChen ([@luochen1990](https://github.com/luochen1990))
+- natsukium ([@natsukium](https://github.com/natsukium))
+- Patrick Hütter ([@PatrickHuetter](https://github.com/PatrickHuetter))
+- Paul Bertin ([@paulbertin](https://github.com/paulbertin))
+- Ryo Kusnadi ([@RyoKusnadi](https://github.com/RyoKusnadi))
+- Saran Kumar ([@sarankumar1325](https://github.com/sarankumar1325))
+
 ## [v0.14.0] - 2025-07-19
 
 ### Added
