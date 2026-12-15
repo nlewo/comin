@@ -29,6 +29,7 @@ in
 
     environment.systemPackages = [ package ];
     services.comin.package = lib.mkDefault pkgs.comin or self.packages.${system}.comin or null;
+    services.comin.grpc.unix_socket_group = lib.mkDefault "staff";
     launchd.daemons.comin = {
       command = lib.concatStringsSep " " (
         [
