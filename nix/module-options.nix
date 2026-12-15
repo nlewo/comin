@@ -172,7 +172,7 @@ in
               };
               unix_socket_group = mkOption {
                 type = str;
-                default = "users";
+                default = "";
                 description = ''
                   Group owner for the Unix socket. If empty, no group change is performed.
                 '';
