@@ -88,5 +88,6 @@ func MkGitConfig(config types.Configuration) types.GitConfig {
 		GpgPublicKeyPaths:     config.GpgPublicKeyPaths,
 		SshAllowedSignersPath: config.SshAllowedSignersPath,
 		Submodules:            config.Submodules,
+		AllowForcePushMain:    config.AllowForcePushMain,
 	}
 }
