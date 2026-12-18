@@ -23,7 +23,7 @@ func TestDeployerBasic(t *testing.T) {
 	bk := broker.New()
 	bk.Start()
 
-	s, err := store.New(bk, tmp+"/state.json", tmp+"/gcroots", 1, 1, 1)
+	s, err := store.New(bk, tmp+"/state.json", tmp+"/gcroots", 1, 1, 1, 1)
 	assert.Nil(t, err)
 	d := New(s, deployFunc, nil, "", bk)
 	d.Run(t.Context())
@@ -67,7 +67,7 @@ func TestDeployerSubmit(t *testing.T) {
 	bk := broker.New()
 	bk.Start()
 
-	s, err := store.New(bk, tmp+"/state.json", tmp+"/gcroots", 1, 1, 1)
+	s, err := store.New(bk, tmp+"/state.json", tmp+"/gcroots", 1, 1, 1, 1)
 	assert.Nil(t, err)
 	d := New(s, deployFunc, nil, "", bk)
 	d.Run(t.Context())
@@ -144,7 +144,7 @@ func TestDeployerSuspend(t *testing.T) {
 	bk := broker.New()
 	bk.Start()
 
-	s, err := store.New(bk, tmp+"/state.json", tmp+"/gcroots", 1, 1, 1)
+	s, err := store.New(bk, tmp+"/state.json", tmp+"/gcroots", 1, 1, 1, 1)
 	assert.Nil(t, err)
 	d := New(s, deployFunc, nil, "", bk)
 	d.Run(t.Context())
@@ -189,7 +189,7 @@ func TestIsAlreadyDeployedUnchangedSystem(t *testing.T) {
 	bk := broker.New()
 	bk.Start()
 
-	s, err := store.New(bk, tmp+"/state.json", tmp+"/gcroots", 1, 1, 1)
+	s, err := store.New(bk, tmp+"/state.json", tmp+"/gcroots", 1, 1, 1, 1)
 	assert.Nil(t, err)
 
 	// Start with deployment A (path-A)
@@ -301,13 +301,13 @@ func TestDeployAfterRestartWithRunningDeployment(t *testing.T) {
 	bk := broker.New()
 	bk.Start()
 
-	s, err := store.New(bk, tmp+"/state.json", tmp+"/gcroots", 2, 2, 5)
+	s, err := store.New(bk, tmp+"/state.json", tmp+"/gcroots", 2, 2, 5, 5)
 	assert.Nil(t, err)
 	running := s.NewDeployment(&protobuf.Generation{Uuid: "gen-a", OutPath: "path-A"}, "switch", "", "", "")
 	assert.Nil(t, s.DeploymentStarted(running.Uuid, "", ""))
 
 	// comin restarts
-	s, err = store.New(bk, tmp+"/state.json", tmp+"/gcroots", 2, 2, 5)
+	s, err = store.New(bk, tmp+"/state.json", tmp+"/gcroots", 2, 2, 5, 5)
 	assert.Nil(t, err)
 	assert.Nil(t, s.Load())
 	ok, last := s.LastDeployment()
