@@ -1079,7 +1079,7 @@ one of “flake”, “nix”
 
 
 
-The deployments and profiles retention policyes\.
+The deployments and profiles retention policies\.
 
 
 
@@ -1100,8 +1100,11 @@ submodule
 
 
 
-Total number of deployments to keep\. Includes all deployments
-regardless of status (including failed deployments)\.
+Total number of deployment storepaths to keep\. Includes all
+deployments regardless of status (including failed
+deployments)\. This must to be higher than 3, to
+ensure the booted, current and a new deployment are
+preserved in the list\.
 
 
 
@@ -1122,9 +1125,11 @@ signed integer
 
 
 
-Number of boot entries to keep\. Controls how many successful
-deployments generating boot entries (boot or switch operations)
-with unique storepaths are retained\.
+Number of boot entries storepaths to keep\. Controls
+how many successful deployments generating boot
+entries (boot or switch operations) with unique
+storepaths are retained\. This must be higher than 1
+to ensure the booted deployment is preserved\.
 
 
 
@@ -1141,11 +1146,37 @@ signed integer
 
 
 
+## services\.comin\.retention\.deployment_capacity
+
+
+
+Maximum number of deployments to keep in
+total\. This is used to control the number of
+deployment kept in the history, even if they have
+been garbage collected\.
+This must to be higher than
+deployment_boot_entry_capacity + deployment_successful_capacity + deployment_any_capacity\.
+
+
+
+*Type:*
+signed integer
+
+
+
+*Default:*
+
+```nix
+12
+```
+
+
+
 ## services\.comin\.retention\.deployment_successful_capacity
 
 
 
-Number of successful deployments to keep\. Includes all deployments
+Number of successful deployment storepaths to keep\. Includes all deployments
 with status=done, regardless of operation type\.
 
 
