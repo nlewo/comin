@@ -4,6 +4,15 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+### Breaking Changes
+
+- The Nix overlay must now be explicitly added to your configuration ([#214](https://github.com/nlewo/comin/pull/214)). Previously it was automatically included. Add the following to your configuration:
+  ```nix
+  nixpkgs.overlays = [ comin.overlays.default ];
+  ```
+
 ## [v0.15.0] - 2026-12-15
 
 ### Added

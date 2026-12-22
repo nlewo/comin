@@ -1,4 +1,3 @@
-{ self }:
 {
   config,
   pkgs,
@@ -10,7 +9,6 @@ let
   cominConfigLib = import ./comin-config.nix { inherit config pkgs lib; };
   inherit (cominConfigLib) cominConfigYaml;
 
-  inherit (pkgs.stdenv.hostPlatform) system;
   inherit (cfg.services.comin) package;
 
   remoteWithAuth = lib.findFirst (r: r.auth.access_token_path != "") null cfg.services.comin.remotes;
@@ -27,54 +25,34 @@ in
 {
   imports = [ ./module-options.nix ];
   config = lib.mkIf cfg.services.comin.enable {
-    assertions = [
-      {
-        assertion = package != null;
-        message = "`services.comin.package` cannot be null.";
-      }
-      # If the package is null and our `system` isn't supported by the Flake, it's probably safe to show this error message
-      {
-        assertion = package == null -> lib.elem system (lib.attrNames self.packages);
-        message = "comin: ${system} is not supported by the Flake.";
-      }
-      # Assert that all remotes with ssh_agent_sock_path set have the same value
-      {
-        assertion =
-          let
-            remotesWithSock = lib.filter (r: r.auth.ssh_agent_sock_path != null) cfg.services.comin.remotes;
-            uniquePaths = lib.unique (map (r: r.auth.ssh_agent_sock_path) remotesWithSock);
-          in
-          lib.length uniquePaths <= 1;
-        message = "comin: all remotes must use the same ssh_agent_sock_path value";
-      }
-    ]
-    ++ lib.forEach cfg.services.comin.remotes (remote: {
-      assertion = !(remote.auth.access_token_path != "" && remote.auth.ssh_deploy_key_path != "");
-      message = "comin: remote `${remote.name}` sets both `auth.access_token_path` and `auth.ssh_deploy_key_path`; set at most one.";
-    })
-    ++ lib.forEach cfg.services.comin.remotes (remote: {
-      assertion = !(remote.auth.ssh_agent_sock_path != null && remote.auth.ssh_deploy_key_path != "");
-      message = "comin: remote `${remote.name}` sets both `auth.ssh_agent_sock_path` and `auth.ssh_deploy_key_path`; set at most one.";
-    })
-    ++ [
-      {
-        assertion = cfg.services.comin.retention.deployment_boot_entry_capacity > 1;
-        message = "comin: `services.comin.retention.deployment_boot_entry_capacity` must be greater than 1.";
-      }
-      {
-        assertion = cfg.services.comin.retention.deployment_any_capacity > 3;
-        message = "comin: `services.comin.retention.deployment_any_capacity` must be greater than 3.";
-      }
-      {
-        assertion =
-          cfg.services.comin.retention.deployment_capacity > (
-            cfg.services.comin.retention.deployment_boot_entry_capacity
-            + cfg.services.comin.retention.deployment_successful_capacity
-            + cfg.services.comin.retention.deployment_any_capacity
-          );
-        message = "comin: `services.comin.retention.deployment_capacity` must be greater than the sum of deployment_boot_entry_capacity, deployment_successful_capacity, and deployment_any_capacity.";
-      }
-    ];
+    assertions =
+      lib.forEach cfg.services.comin.remotes (remote: {
+        assertion = !(remote.auth.access_token_path != "" && remote.auth.ssh_deploy_key_path != "");
+        message = "comin: remote `${remote.name}` sets both `auth.access_token_path` and `auth.ssh_deploy_key_path`; set at most one.";
+      })
+      ++ lib.forEach cfg.services.comin.remotes (remote: {
+        assertion = !(remote.auth.ssh_agent_sock_path != null && remote.auth.ssh_deploy_key_path != "");
+        message = "comin: remote `${remote.name}` sets both `auth.ssh_agent_sock_path` and `auth.ssh_deploy_key_path`; set at most one.";
+      })
+      ++ [
+        {
+          assertion = cfg.services.comin.retention.deployment_boot_entry_capacity > 1;
+          message = "comin: `services.comin.retention.deployment_boot_entry_capacity` must be greater than 1.";
+        }
+        {
+          assertion = cfg.services.comin.retention.deployment_any_capacity > 3;
+          message = "comin: `services.comin.retention.deployment_any_capacity` must be greater than 3.";
+        }
+        {
+          assertion =
+            cfg.services.comin.retention.deployment_capacity > (
+              cfg.services.comin.retention.deployment_boot_entry_capacity
+              + cfg.services.comin.retention.deployment_successful_capacity
+              + cfg.services.comin.retention.deployment_any_capacity
+            );
+          message = "comin: `services.comin.retention.deployment_capacity` must be greater than the sum of deployment_boot_entry_capacity, deployment_successful_capacity, and deployment_any_capacity.";
+        }
+      ];
 
     systemd.user.services.comin-desktop = lib.mkIf cfg.services.comin.desktop.enable {
       wantedBy = [ "graphical-session.target" ];
@@ -86,8 +64,6 @@ in
 
     environment.systemPackages = [ package ];
     networking.firewall.allowedTCPPorts = lib.optional cfg.services.comin.exporter.openFirewall cfg.services.comin.exporter.port;
-    # Use package from overlay first, then Flake package if available
-    services.comin.package = lib.mkDefault pkgs.comin or self.packages.${system}.comin or null;
     systemd.services.comin = {
       wantedBy = [ "multi-user.target" ];
       path = [
