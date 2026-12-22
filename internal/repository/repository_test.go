@@ -59,19 +59,20 @@ func TestNewGpg(t *testing.T) {
 func TestNewSSHAllowedSigners(t *testing.T) {
 	dir := t.TempDir()
 	allowedSignersPath := dir + "/allowed_signers"
-	assert.Nil(t, os.WriteFile(allowedSignersPath, []byte(""), 0644))
-
 	gitConfig := types.GitConfig{
 		Path:                  t.TempDir(),
 		SshAllowedSignersPath: allowedSignersPath,
 	}
 	_, err := New(gitConfig, "", prometheus.New())
-	assert.ErrorContains(t, err, "failed to read the SSH allowed signers file")
+	assert.ErrorContains(t, err, "failed to open the SSH allowed signers file")
 
-	assert.Nil(t, os.WriteFile(allowedSignersPath, []byte("ssh@example.com "+testSSHPublicKey), 0644))
-	r, err := New(gitConfig, "", prometheus.New())
-	assert.Nil(t, err)
-	assert.NotEmpty(t, r.sshAllowedSigners)
+	// What the file holds is judged at each verification (git_verify.go), so comin starts
+	// on any content, even none.
+	for _, content := range []string{"", "not a signers line\n", "ssh@example.com valid-after=\"20000101\" " + testSSHPublicKey} {
+		assert.Nil(t, os.WriteFile(allowedSignersPath, []byte(content), 0644))
+		_, err = New(gitConfig, "", prometheus.New())
+		assert.Nil(t, err, content)
+	}
 }
 
 func TestPreferMain(t *testing.T) {
