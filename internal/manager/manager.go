@@ -100,6 +100,15 @@ func New(s *store.Store,
 		configurationOperations: configurationOperations,
 		brokerEvents:            broker.SubscribeWithFilter("manager", filterEvents),
 	}
+	// Only the deployer persists a suspension. Restore the manager's and the builder's
+	// from it, or after a restart `comin resume` answers "the manager is not suspended"
+	// and the deployer stays suspended for good.
+	if deployer.IsSuspended() {
+		if err := builder.Suspend(); err != nil {
+			logrus.Errorf("manager: failed to restore the builder's suspension: %s", err)
+		}
+		m.isSuspended = true
+	}
 	return m
 }
 
