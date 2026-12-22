@@ -319,3 +319,44 @@ func TestManagerWithDarwinConfiguration(t *testing.T) {
 	assert.NotNil(t, state)
 	assert.Equal(t, "darwin-machine-id", m.machineId)
 }
+
+// A suspension survives a restart, and `comin resume` then lifts it.
+func TestSuspensionSurvivesARestart(t *testing.T) {
+	tmp := t.TempDir()
+	start := func() *Manager {
+		bk := broker.New()
+		bk.Start()
+		s, err := store.New(bk, tmp+"/state.json", tmp+"/gcroots", 1, 1, 1, 1)
+		assert.Nil(t, err)
+		assert.Nil(t, s.Load())
+		f := fetcher.NewGitFetcher(utils.NewRepositoryMock(), bk)
+		b := builder.New(s, NewExecutorMock(""), bk, "repoPath", "", "", "my-machine", false, 2*time.Second, 2*time.Second, 0, 30*time.Second, "")
+		var deployFunc = func(context.Context, string, string, []string, io.WriteCloser, io.WriteCloser) (bool, string, error) {
+			return false, "", nil
+		}
+		d := deployer.New(s, deployFunc, nil, "", bk)
+		e, _ := executor.NewGitNixFlakeNixOS("", false)
+		bc := NewConfirmer(bk, Without, 0, "")
+		bc.Start()
+		dc := NewConfirmer(bk, Without, 0, "")
+		dc.Start()
+		return New(s, prometheus.New(), scheduler.New(), f, b, d, "", "", e, bc, dc, bk, emptyConfigurationOperations)
+	}
+
+	m := start()
+	assert.Nil(t, m.Suspend())
+
+	m = start()
+	assert.True(t, m.toState().IsSuspended.GetValue())
+	assert.True(t, m.Builder.State().IsSuspended.GetValue())
+	assert.True(t, m.deployer.IsSuspended())
+	assert.Nil(t, m.Resume(t.Context()))
+	assert.False(t, m.toState().IsSuspended.GetValue())
+	assert.False(t, m.Builder.State().IsSuspended.GetValue())
+	assert.False(t, m.deployer.IsSuspended())
+
+	// And the resume is persisted as well.
+	m = start()
+	assert.False(t, m.toState().IsSuspended.GetValue())
+	assert.False(t, m.deployer.IsSuspended())
+}
