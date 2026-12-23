@@ -70,3 +70,16 @@ func TestExecError(t *testing.T) {
 	assert.True(t, e.finished.Load())
 	assert.ErrorContains(t, e.getErr(), "An error occurred")
 }
+
+func TestExecDoneIsNotLostWithoutAWaiter(t *testing.T) {
+	e := NewExec(&RunnableDummy{}, time.Hour)
+	e.Start(t.Context())
+	assert.Eventually(t, e.finished.Load, time.Hour, time.Millisecond)
+	assert.Nil(t, e.getErr())
+
+	select {
+	case <-e.done:
+	default:
+		t.Fatal("a waiter arriving after the send would block forever")
+	}
+}

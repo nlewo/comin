@@ -2,14 +2,18 @@ package builder
 
 import (
 	"context"
+	"errors"
 	"io"
 	"log"
+	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/nlewo/comin/internal/broker"
 	"github.com/nlewo/comin/internal/store"
 	"github.com/nlewo/comin/pkg/protobuf"
+	"github.com/sirupsen/logrus"
 	"github.com/stretchr/testify/assert"
 
 	"net/http"
@@ -549,4 +553,83 @@ func TestBuilderDoesNotRetryWhenCancelled(t *testing.T) {
 	b.mu.Unlock()
 
 	assert.False(t, retryScheduled, "build retry should NOT be scheduled when build is cancelled, but it was")
+}
+
+type failOnceExecutorMock struct {
+	ExecutorMock
+	builds *atomic.Int32
+}
+
+func (n failOnceExecutorMock) Build(ctx context.Context, drvPath string, stdout, stderr io.WriteCloser) error {
+	if n.builds.Add(1) == 1 {
+		return errors.New("build failure")
+	}
+	<-ctx.Done()
+	return ctx.Err()
+}
+
+type secondBuildStartHook struct {
+	starts atomic.Int32
+	fn     func()
+}
+
+func (h *secondBuildStartHook) Levels() []logrus.Level {
+	return []logrus.Level{logrus.InfoLevel}
+}
+
+func (h *secondBuildStartHook) Fire(e *logrus.Entry) error {
+	if strings.HasPrefix(e.Message, "builder: build of generation") && h.starts.Add(1) == 2 {
+		h.fn()
+	}
+	return nil
+}
+
+func newBuilderWithFailedBuild(t *testing.T, retryTimer time.Duration, beforeFailure func(*Builder)) *Builder {
+	tmp := t.TempDir()
+	bk := broker.New()
+	bk.Start()
+
+	s, err := store.New(bk, tmp+"/state.json", tmp+"/gcroots", 1, 1, 1, 1)
+	assert.Nil(t, err)
+	eMock := failOnceExecutorMock{ExecutorMock: NewExecutorMock(false), builds: &atomic.Int32{}}
+	b := New(s, eMock, bk, "", "", "", "my-machine", false, time.Hour, time.Hour, 0, retryTimer, "")
+
+	generation := s.NewGeneration("", "", "", &protobuf.GitRepositoryStatus{}, 0)
+	assert.Nil(t, b.Eval(t.Context(), &generation))
+	eMock.evalDone <- struct{}{}
+	gUUID := <-b.EvaluationDone
+
+	beforeFailure(b)
+	b.SubmitBuild(t.Context(), gUUID)
+	<-b.BuildDone
+	return b
+}
+
+func TestBuilderStopStopsARetryBeingStarted(t *testing.T) {
+	hooks := logrus.StandardLogger().ReplaceHooks(logrus.LevelHooks{})
+	defer logrus.StandardLogger().ReplaceHooks(hooks)
+
+	stopped := make(chan struct{})
+	b := newBuilderWithFailedBuild(t, time.Millisecond, func(b *Builder) {
+		logrus.AddHook(&secondBuildStartHook{fn: func() {
+			go func() {
+				b.Stop()
+				close(stopped)
+			}()
+		}})
+	})
+	<-stopped
+
+	state := b.State()
+	assert.False(t, state.IsBuilding.GetValue())
+	assert.Equal(t, store.BuildCanceled.String(), state.Generation.BuildStatus)
+}
+
+func TestBuilderSuspendCancelsPendingRetry(t *testing.T) {
+	b := newBuilderWithFailedBuild(t, time.Hour, func(*Builder) {})
+	b.buildatorWg.Wait()
+	assert.NotNil(t, b.State().BuildRetryAt)
+
+	assert.Nil(t, b.Suspend())
+	assert.Nil(t, b.State().BuildRetryAt)
 }

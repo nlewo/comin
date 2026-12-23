@@ -68,6 +68,7 @@ type Builder struct {
 
 	buildator   Exec
 	buildatorWg *sync.WaitGroup
+	buildCancel context.CancelFunc
 
 	isSuspended bool
 
@@ -173,7 +174,12 @@ func (b *Builder) stopEval() {
 // generation is finished. This is however not a important issue since
 // the builder will just rebuild the generation.
 func (b *Builder) stopBuild() {
-	b.buildator.Stop()
+	b.mu.Lock()
+	b.cancelBuildRetry()
+	if b.buildCancel != nil {
+		b.buildCancel()
+	}
+	b.mu.Unlock()
 	b.buildatorWg.Wait()
 
 	b.mu.Lock()
@@ -186,16 +192,10 @@ func (b *Builder) stopBuild() {
 func (b *Builder) Stop() {
 	b.stopEval()
 	b.stopBuild()
-	b.cancelBuildRetry()
-
-	b.mu.Lock()
-	defer b.mu.Unlock()
 }
 
 // cancelBuildRetry cancels any pending build retry
 func (b *Builder) cancelBuildRetry() {
-	b.mu.Lock()
-	defer b.mu.Unlock()
 	if b.buildRetryCancel != nil {
 		b.buildRetryCancel()
 		b.buildRetryCancel = nil
@@ -209,19 +209,7 @@ func (b *Builder) cancelBuildRetry() {
 
 // scheduleBuildRetry schedules a retry for the current generation
 func (b *Builder) scheduleBuildRetry(generationUuid string) {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-
-	// Cancel any existing retry (without locking again)
-	if b.buildRetryCancel != nil {
-		b.buildRetryCancel()
-		b.buildRetryCancel = nil
-	}
-	if b.buildRetryTimer != nil {
-		b.buildRetryTimer.Stop()
-		b.buildRetryTimer = nil
-	}
-	b.buildRetryAt = nil
+	b.cancelBuildRetry()
 
 	// Set the retry time
 	retryAt := time.Now().Add(b.buildRetryTimerDuration)
@@ -235,20 +223,17 @@ func (b *Builder) scheduleBuildRetry(generationUuid string) {
 		// Capture generationUuid in the closure
 		retryGenerationUuid := generationUuid
 		b.mu.Lock()
+		defer b.mu.Unlock()
 		// Check if we still have a retry scheduled (might have been cancelled)
 		if b.buildRetryAt != nil {
 			logrus.Infof("builder: retrying build for generation %s after failure", retryGenerationUuid)
 			// The attempt number will be incremented by GenerationBuildStart
-			// Clear retry state and save context before unlocking
+			// Clear retry state and save context
 			buildRetryCtx := b.buildRetryCtx
 			b.buildRetryAt = nil
 			b.buildRetryTimer = nil
 			b.buildRetryCancel = nil
-			b.mu.Unlock()
-			// Submit the build for retry (outside the lock to avoid deadlock)
-			b.SubmitBuild(buildRetryCtx, retryGenerationUuid)
-		} else {
-			b.mu.Unlock()
+			b.submitBuild(buildRetryCtx, retryGenerationUuid)
 		}
 	})
 }
@@ -407,7 +392,10 @@ func (b *Builder) Resume(ctx context.Context) error {
 func (b *Builder) SubmitBuild(ctx context.Context, generationUuid string) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
+	b.submitBuild(ctx, generationUuid)
+}
 
+func (b *Builder) submitBuild(ctx context.Context, generationUuid string) {
 	if b.isSuspended {
 		logrus.Infof("builder: build submitted for generation %s while the builder is suspended", generationUuid)
 	} else {
@@ -451,6 +439,8 @@ func (b *Builder) build(ctx context.Context, generationUuid string) error {
 		stderr:    stderr,
 	}
 	b.buildator = NewExec(buildator, b.buildTimeout)
+	ctx, cancel := context.WithCancel(ctx)
+	b.buildCancel = cancel
 
 	// This is to wait until the evaluator is stopped
 	b.buildatorWg.Add(1)
@@ -458,6 +448,7 @@ func (b *Builder) build(ctx context.Context, generationUuid string) error {
 
 	go func() {
 		defer b.buildatorWg.Done()
+		defer cancel()
 		b.buildator.Wait()
 
 		// We close the writers to stop associated goroutines
@@ -481,12 +472,11 @@ func (b *Builder) build(ctx context.Context, generationUuid string) error {
 		default:
 			logrus.Errorf("builder: the build has not been notified")
 		}
-		b.mu.Unlock()
 
-		// If build failed, schedule a retry (outside the lock to avoid deadlock)
+		// If build failed, schedule a retry
 		if buildErr != nil {
-			// Do not retry if the build was cancelled
-			if errors.Is(buildErr, context.Canceled) {
+			// Do not retry if the build was cancelled or stopped
+			if errors.Is(buildErr, context.Canceled) || ctx.Err() != nil {
 				logrus.Infof("builder: build cancelled for generation %s, not scheduling retry", generationUuid)
 			} else {
 				// Check if we've reached the build attempts limit
@@ -501,6 +491,7 @@ func (b *Builder) build(ctx context.Context, generationUuid string) error {
 				}
 			}
 		}
+		b.mu.Unlock()
 	}()
 	return nil
 }
