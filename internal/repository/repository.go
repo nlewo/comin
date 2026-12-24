@@ -110,9 +110,9 @@ func (r *repository) Fetch(remoteNames []string) {
 			status = "failed"
 		} else {
 			repositoryStatusRemote.FetchErrorMsg = ""
-			repositoryStatusRemote.Fetched = wrapperspb.Bool(true)
 			status = "succeeded"
 		}
+		repositoryStatusRemote.Fetched = wrapperspb.Bool(true)
 		repositoryStatusRemote.FetchedAt = timestamppb.New(time.Now().UTC())
 		r.prometheus.IncFetchCounter(remote.Name, status)
 	}
