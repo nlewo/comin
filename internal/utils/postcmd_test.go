@@ -30,3 +30,11 @@ func TestRunPostCommandExtras(t *testing.T) {
 	assert.NoError(t, err)
 	assert.Contains(t, out, "COMIN_DRV_PATH=/nix/store/abc")
 }
+
+func TestRunPostCommandNiks3(t *testing.T) {
+	g := &pb.Generation{Source: &pb.Source{Source: &pb.Source_Niks3{Niks3: &pb.Niks3{Hostname: "my-machine"}}}}
+
+	out, err := RunPostCommand("env", "build", g, "built", "")
+	assert.NoError(t, err)
+	assert.Contains(t, out, "COMIN_HOSTNAME=my-machine")
+}

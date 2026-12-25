@@ -553,11 +553,72 @@ func (x *Git) GetMainBranchName() string {
 	return ""
 }
 
+type Niks3 struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Hostname      string                 `protobuf:"bytes,1,opt,name=hostname" json:"hostname,omitempty"`
+	RemoteName    string                 `protobuf:"bytes,2,opt,name=remote_name,json=remoteName" json:"remote_name,omitempty"`
+	StorePath     string                 `protobuf:"bytes,3,opt,name=store_path,json=storePath" json:"store_path,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Niks3) Reset() {
+	*x = Niks3{}
+	mi := &file_pkg_protobuf_services_proto_msgTypes[4]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Niks3) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Niks3) ProtoMessage() {}
+
+func (x *Niks3) ProtoReflect() protoreflect.Message {
+	mi := &file_pkg_protobuf_services_proto_msgTypes[4]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Niks3.ProtoReflect.Descriptor instead.
+func (*Niks3) Descriptor() ([]byte, []int) {
+	return file_pkg_protobuf_services_proto_rawDescGZIP(), []int{4}
+}
+
+func (x *Niks3) GetHostname() string {
+	if x != nil {
+		return x.Hostname
+	}
+	return ""
+}
+
+func (x *Niks3) GetRemoteName() string {
+	if x != nil {
+		return x.RemoteName
+	}
+	return ""
+}
+
+func (x *Niks3) GetStorePath() string {
+	if x != nil {
+		return x.StorePath
+	}
+	return ""
+}
+
 type Source struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Types that are valid to be assigned to Source:
 	//
 	//	*Source_Git
+	//	*Source_Niks3
 	Source        isSource_Source `protobuf_oneof:"source"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -565,7 +626,7 @@ type Source struct {
 
 func (x *Source) Reset() {
 	*x = Source{}
-	mi := &file_pkg_protobuf_services_proto_msgTypes[4]
+	mi := &file_pkg_protobuf_services_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -577,7 +638,7 @@ func (x *Source) String() string {
 func (*Source) ProtoMessage() {}
 
 func (x *Source) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_protobuf_services_proto_msgTypes[4]
+	mi := &file_pkg_protobuf_services_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -590,7 +651,7 @@ func (x *Source) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Source.ProtoReflect.Descriptor instead.
 func (*Source) Descriptor() ([]byte, []int) {
-	return file_pkg_protobuf_services_proto_rawDescGZIP(), []int{4}
+	return file_pkg_protobuf_services_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *Source) GetSource() isSource_Source {
@@ -609,6 +670,15 @@ func (x *Source) GetGit() *Git {
 	return nil
 }
 
+func (x *Source) GetNiks3() *Niks3 {
+	if x != nil {
+		if x, ok := x.Source.(*Source_Niks3); ok {
+			return x.Niks3
+		}
+	}
+	return nil
+}
+
 type isSource_Source interface {
 	isSource_Source()
 }
@@ -617,7 +687,13 @@ type Source_Git struct {
 	Git *Git `protobuf:"bytes,1,opt,name=git,oneof"`
 }
 
+type Source_Niks3 struct {
+	Niks3 *Niks3 `protobuf:"bytes,2,opt,name=niks3,oneof"`
+}
+
 func (*Source_Git) isSource_Source() {}
+
+func (*Source_Niks3) isSource_Source() {}
 
 type Generation struct {
 	state  protoimpl.MessageState `protogen:"open.v1"`
@@ -674,7 +750,7 @@ type Generation struct {
 
 func (x *Generation) Reset() {
 	*x = Generation{}
-	mi := &file_pkg_protobuf_services_proto_msgTypes[5]
+	mi := &file_pkg_protobuf_services_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -686,7 +762,7 @@ func (x *Generation) String() string {
 func (*Generation) ProtoMessage() {}
 
 func (x *Generation) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_protobuf_services_proto_msgTypes[5]
+	mi := &file_pkg_protobuf_services_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -699,7 +775,7 @@ func (x *Generation) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Generation.ProtoReflect.Descriptor instead.
 func (*Generation) Descriptor() ([]byte, []int) {
-	return file_pkg_protobuf_services_proto_rawDescGZIP(), []int{5}
+	return file_pkg_protobuf_services_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *Generation) GetUuid() string {
@@ -942,7 +1018,7 @@ type Deployment struct {
 
 func (x *Deployment) Reset() {
 	*x = Deployment{}
-	mi := &file_pkg_protobuf_services_proto_msgTypes[6]
+	mi := &file_pkg_protobuf_services_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -954,7 +1030,7 @@ func (x *Deployment) String() string {
 func (*Deployment) ProtoMessage() {}
 
 func (x *Deployment) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_protobuf_services_proto_msgTypes[6]
+	mi := &file_pkg_protobuf_services_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -967,7 +1043,7 @@ func (x *Deployment) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Deployment.ProtoReflect.Descriptor instead.
 func (*Deployment) Descriptor() ([]byte, []int) {
-	return file_pkg_protobuf_services_proto_rawDescGZIP(), []int{6}
+	return file_pkg_protobuf_services_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *Deployment) GetUuid() string {
@@ -1098,7 +1174,7 @@ type State struct {
 
 func (x *State) Reset() {
 	*x = State{}
-	mi := &file_pkg_protobuf_services_proto_msgTypes[7]
+	mi := &file_pkg_protobuf_services_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1110,7 +1186,7 @@ func (x *State) String() string {
 func (*State) ProtoMessage() {}
 
 func (x *State) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_protobuf_services_proto_msgTypes[7]
+	mi := &file_pkg_protobuf_services_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1123,7 +1199,7 @@ func (x *State) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use State.ProtoReflect.Descriptor instead.
 func (*State) Descriptor() ([]byte, []int) {
-	return file_pkg_protobuf_services_proto_rawDescGZIP(), []int{7}
+	return file_pkg_protobuf_services_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *State) GetNeedToReboot() *wrapperspb.BoolValue {
@@ -1195,7 +1271,7 @@ type Deployer struct {
 
 func (x *Deployer) Reset() {
 	*x = Deployer{}
-	mi := &file_pkg_protobuf_services_proto_msgTypes[8]
+	mi := &file_pkg_protobuf_services_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1207,7 +1283,7 @@ func (x *Deployer) String() string {
 func (*Deployer) ProtoMessage() {}
 
 func (x *Deployer) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_protobuf_services_proto_msgTypes[8]
+	mi := &file_pkg_protobuf_services_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1220,7 +1296,7 @@ func (x *Deployer) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Deployer.ProtoReflect.Descriptor instead.
 func (*Deployer) Descriptor() ([]byte, []int) {
-	return file_pkg_protobuf_services_proto_rawDescGZIP(), []int{8}
+	return file_pkg_protobuf_services_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *Deployer) GetIsDeploying() *wrapperspb.BoolValue {
@@ -1274,7 +1350,7 @@ type Builder struct {
 
 func (x *Builder) Reset() {
 	*x = Builder{}
-	mi := &file_pkg_protobuf_services_proto_msgTypes[9]
+	mi := &file_pkg_protobuf_services_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1286,7 +1362,7 @@ func (x *Builder) String() string {
 func (*Builder) ProtoMessage() {}
 
 func (x *Builder) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_protobuf_services_proto_msgTypes[9]
+	mi := &file_pkg_protobuf_services_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1299,7 +1375,7 @@ func (x *Builder) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Builder.ProtoReflect.Descriptor instead.
 func (*Builder) Descriptor() ([]byte, []int) {
-	return file_pkg_protobuf_services_proto_rawDescGZIP(), []int{9}
+	return file_pkg_protobuf_services_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *Builder) GetIsEvaluating() *wrapperspb.BoolValue {
@@ -1372,7 +1448,7 @@ type Confirmer struct {
 
 func (x *Confirmer) Reset() {
 	*x = Confirmer{}
-	mi := &file_pkg_protobuf_services_proto_msgTypes[10]
+	mi := &file_pkg_protobuf_services_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1384,7 +1460,7 @@ func (x *Confirmer) String() string {
 func (*Confirmer) ProtoMessage() {}
 
 func (x *Confirmer) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_protobuf_services_proto_msgTypes[10]
+	mi := &file_pkg_protobuf_services_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1397,7 +1473,7 @@ func (x *Confirmer) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Confirmer.ProtoReflect.Descriptor instead.
 func (*Confirmer) Descriptor() ([]byte, []int) {
-	return file_pkg_protobuf_services_proto_rawDescGZIP(), []int{10}
+	return file_pkg_protobuf_services_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *Confirmer) GetMode() int64 {
@@ -1448,6 +1524,7 @@ type Fetcher struct {
 	// Types that are valid to be assigned to Status:
 	//
 	//	*Fetcher_GitRepositoryStatus
+	//	*Fetcher_Niks3Status
 	Status        isFetcher_Status `protobuf_oneof:"status"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -1455,7 +1532,7 @@ type Fetcher struct {
 
 func (x *Fetcher) Reset() {
 	*x = Fetcher{}
-	mi := &file_pkg_protobuf_services_proto_msgTypes[11]
+	mi := &file_pkg_protobuf_services_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1467,7 +1544,7 @@ func (x *Fetcher) String() string {
 func (*Fetcher) ProtoMessage() {}
 
 func (x *Fetcher) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_protobuf_services_proto_msgTypes[11]
+	mi := &file_pkg_protobuf_services_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1480,7 +1557,7 @@ func (x *Fetcher) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Fetcher.ProtoReflect.Descriptor instead.
 func (*Fetcher) Descriptor() ([]byte, []int) {
-	return file_pkg_protobuf_services_proto_rawDescGZIP(), []int{11}
+	return file_pkg_protobuf_services_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *Fetcher) GetIsFetching() *wrapperspb.BoolValue {
@@ -1506,6 +1583,15 @@ func (x *Fetcher) GetGitRepositoryStatus() *GitRepositoryStatus {
 	return nil
 }
 
+func (x *Fetcher) GetNiks3Status() *Niks3Status {
+	if x != nil {
+		if x, ok := x.Status.(*Fetcher_Niks3Status); ok {
+			return x.Niks3Status
+		}
+	}
+	return nil
+}
+
 type isFetcher_Status interface {
 	isFetcher_Status()
 }
@@ -1514,7 +1600,13 @@ type Fetcher_GitRepositoryStatus struct {
 	GitRepositoryStatus *GitRepositoryStatus `protobuf:"bytes,2,opt,name=git_repository_status,json=gitRepositoryStatus,oneof"`
 }
 
+type Fetcher_Niks3Status struct {
+	Niks3Status *Niks3Status `protobuf:"bytes,3,opt,name=niks3_status,json=niks3Status,oneof"`
+}
+
 func (*Fetcher_GitRepositoryStatus) isFetcher_Status() {}
+
+func (*Fetcher_Niks3Status) isFetcher_Status() {}
 
 type Branch struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -1529,7 +1621,7 @@ type Branch struct {
 
 func (x *Branch) Reset() {
 	*x = Branch{}
-	mi := &file_pkg_protobuf_services_proto_msgTypes[12]
+	mi := &file_pkg_protobuf_services_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1541,7 +1633,7 @@ func (x *Branch) String() string {
 func (*Branch) ProtoMessage() {}
 
 func (x *Branch) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_protobuf_services_proto_msgTypes[12]
+	mi := &file_pkg_protobuf_services_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1554,7 +1646,7 @@ func (x *Branch) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Branch.ProtoReflect.Descriptor instead.
 func (*Branch) Descriptor() ([]byte, []int) {
-	return file_pkg_protobuf_services_proto_rawDescGZIP(), []int{12}
+	return file_pkg_protobuf_services_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *Branch) GetName() string {
@@ -1607,7 +1699,7 @@ type Remote struct {
 
 func (x *Remote) Reset() {
 	*x = Remote{}
-	mi := &file_pkg_protobuf_services_proto_msgTypes[13]
+	mi := &file_pkg_protobuf_services_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1619,7 +1711,7 @@ func (x *Remote) String() string {
 func (*Remote) ProtoMessage() {}
 
 func (x *Remote) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_protobuf_services_proto_msgTypes[13]
+	mi := &file_pkg_protobuf_services_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1632,7 +1724,7 @@ func (x *Remote) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Remote.ProtoReflect.Descriptor instead.
 func (*Remote) Descriptor() ([]byte, []int) {
-	return file_pkg_protobuf_services_proto_rawDescGZIP(), []int{13}
+	return file_pkg_protobuf_services_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *Remote) GetName() string {
@@ -1684,6 +1776,202 @@ func (x *Remote) GetFetched() *wrapperspb.BoolValue {
 	return nil
 }
 
+type Niks3Remote struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Name          string                 `protobuf:"bytes,1,opt,name=name" json:"name,omitempty"`
+	Url           string                 `protobuf:"bytes,2,opt,name=url" json:"url,omitempty"`
+	Pininfo       *PinInfo               `protobuf:"bytes,3,opt,name=pininfo" json:"pininfo,omitempty"`
+	FetchedAt     *timestamppb.Timestamp `protobuf:"bytes,4,opt,name=fetched_at,json=fetchedAt" json:"fetched_at,omitempty"`
+	Fetched       *wrapperspb.BoolValue  `protobuf:"bytes,5,opt,name=fetched" json:"fetched,omitempty"`
+	FetchErrorMsg string                 `protobuf:"bytes,6,opt,name=fetch_error_msg,json=fetchErrorMsg" json:"fetch_error_msg,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Niks3Remote) Reset() {
+	*x = Niks3Remote{}
+	mi := &file_pkg_protobuf_services_proto_msgTypes[15]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Niks3Remote) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Niks3Remote) ProtoMessage() {}
+
+func (x *Niks3Remote) ProtoReflect() protoreflect.Message {
+	mi := &file_pkg_protobuf_services_proto_msgTypes[15]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Niks3Remote.ProtoReflect.Descriptor instead.
+func (*Niks3Remote) Descriptor() ([]byte, []int) {
+	return file_pkg_protobuf_services_proto_rawDescGZIP(), []int{15}
+}
+
+func (x *Niks3Remote) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *Niks3Remote) GetUrl() string {
+	if x != nil {
+		return x.Url
+	}
+	return ""
+}
+
+func (x *Niks3Remote) GetPininfo() *PinInfo {
+	if x != nil {
+		return x.Pininfo
+	}
+	return nil
+}
+
+func (x *Niks3Remote) GetFetchedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.FetchedAt
+	}
+	return nil
+}
+
+func (x *Niks3Remote) GetFetched() *wrapperspb.BoolValue {
+	if x != nil {
+		return x.Fetched
+	}
+	return nil
+}
+
+func (x *Niks3Remote) GetFetchErrorMsg() string {
+	if x != nil {
+		return x.FetchErrorMsg
+	}
+	return ""
+}
+
+type PinInfo struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Name          string                 `protobuf:"bytes,1,opt,name=name" json:"name,omitempty"`
+	StorePath     string                 `protobuf:"bytes,2,opt,name=store_path,json=storePath" json:"store_path,omitempty"`
+	CreatedAt     *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=created_at,json=createdAt" json:"created_at,omitempty"`
+	UpdatedAt     *timestamppb.Timestamp `protobuf:"bytes,4,opt,name=updated_at,json=updatedAt" json:"updated_at,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PinInfo) Reset() {
+	*x = PinInfo{}
+	mi := &file_pkg_protobuf_services_proto_msgTypes[16]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PinInfo) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PinInfo) ProtoMessage() {}
+
+func (x *PinInfo) ProtoReflect() protoreflect.Message {
+	mi := &file_pkg_protobuf_services_proto_msgTypes[16]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PinInfo.ProtoReflect.Descriptor instead.
+func (*PinInfo) Descriptor() ([]byte, []int) {
+	return file_pkg_protobuf_services_proto_rawDescGZIP(), []int{16}
+}
+
+func (x *PinInfo) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *PinInfo) GetStorePath() string {
+	if x != nil {
+		return x.StorePath
+	}
+	return ""
+}
+
+func (x *PinInfo) GetCreatedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.CreatedAt
+	}
+	return nil
+}
+
+func (x *PinInfo) GetUpdatedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.UpdatedAt
+	}
+	return nil
+}
+
+type Niks3Status struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Remotes       []*Niks3Remote         `protobuf:"bytes,1,rep,name=remotes" json:"remotes,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Niks3Status) Reset() {
+	*x = Niks3Status{}
+	mi := &file_pkg_protobuf_services_proto_msgTypes[17]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Niks3Status) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Niks3Status) ProtoMessage() {}
+
+func (x *Niks3Status) ProtoReflect() protoreflect.Message {
+	mi := &file_pkg_protobuf_services_proto_msgTypes[17]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Niks3Status.ProtoReflect.Descriptor instead.
+func (*Niks3Status) Descriptor() ([]byte, []int) {
+	return file_pkg_protobuf_services_proto_rawDescGZIP(), []int{17}
+}
+
+func (x *Niks3Status) GetRemotes() []*Niks3Remote {
+	if x != nil {
+		return x.Remotes
+	}
+	return nil
+}
+
 type GitRepositoryStatus struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// This is the deployed Main commit ID. It is used to ensure fast forward
@@ -1707,7 +1995,7 @@ type GitRepositoryStatus struct {
 
 func (x *GitRepositoryStatus) Reset() {
 	*x = GitRepositoryStatus{}
-	mi := &file_pkg_protobuf_services_proto_msgTypes[14]
+	mi := &file_pkg_protobuf_services_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1719,7 +2007,7 @@ func (x *GitRepositoryStatus) String() string {
 func (*GitRepositoryStatus) ProtoMessage() {}
 
 func (x *GitRepositoryStatus) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_protobuf_services_proto_msgTypes[14]
+	mi := &file_pkg_protobuf_services_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1732,7 +2020,7 @@ func (x *GitRepositoryStatus) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GitRepositoryStatus.ProtoReflect.Descriptor instead.
 func (*GitRepositoryStatus) Descriptor() ([]byte, []int) {
-	return file_pkg_protobuf_services_proto_rawDescGZIP(), []int{14}
+	return file_pkg_protobuf_services_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *GitRepositoryStatus) GetSelectedCommitId() string {
@@ -1836,7 +2124,7 @@ type DeployerState struct {
 
 func (x *DeployerState) Reset() {
 	*x = DeployerState{}
-	mi := &file_pkg_protobuf_services_proto_msgTypes[15]
+	mi := &file_pkg_protobuf_services_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1848,7 +2136,7 @@ func (x *DeployerState) String() string {
 func (*DeployerState) ProtoMessage() {}
 
 func (x *DeployerState) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_protobuf_services_proto_msgTypes[15]
+	mi := &file_pkg_protobuf_services_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1861,7 +2149,7 @@ func (x *DeployerState) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeployerState.ProtoReflect.Descriptor instead.
 func (*DeployerState) Descriptor() ([]byte, []int) {
-	return file_pkg_protobuf_services_proto_rawDescGZIP(), []int{15}
+	return file_pkg_protobuf_services_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *DeployerState) GetIsSuspended() bool {
@@ -1892,14 +2180,14 @@ type Store struct {
 	DeploymentSuccessfulCapacity int32                  `protobuf:"varint,10,opt,name=deployment_successful_capacity,json=deploymentSuccessfulCapacity" json:"deployment_successful_capacity,omitempty"`
 	DeploymentAnyCapacity        int32                  `protobuf:"varint,11,opt,name=deployment_any_capacity,json=deploymentAnyCapacity" json:"deployment_any_capacity,omitempty"`
 	DeploymentCapacity           int32                  `protobuf:"varint,12,opt,name=deployment_capacity,json=deploymentCapacity" json:"deployment_capacity,omitempty"`
-	DeploymentsGc               []string               `protobuf:"bytes,13,rep,name=deployments_gc,json=deploymentsGc" json:"deployments_gc,omitempty"`
+	DeploymentsGc                []string               `protobuf:"bytes,13,rep,name=deployments_gc,json=deploymentsGc" json:"deployments_gc,omitempty"`
 	unknownFields                protoimpl.UnknownFields
 	sizeCache                    protoimpl.SizeCache
 }
 
 func (x *Store) Reset() {
 	*x = Store{}
-	mi := &file_pkg_protobuf_services_proto_msgTypes[16]
+	mi := &file_pkg_protobuf_services_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1911,7 +2199,7 @@ func (x *Store) String() string {
 func (*Store) ProtoMessage() {}
 
 func (x *Store) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_protobuf_services_proto_msgTypes[16]
+	mi := &file_pkg_protobuf_services_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1924,7 +2212,7 @@ func (x *Store) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Store.ProtoReflect.Descriptor instead.
 func (*Store) Descriptor() ([]byte, []int) {
-	return file_pkg_protobuf_services_proto_rawDescGZIP(), []int{16}
+	return file_pkg_protobuf_services_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *Store) GetDeployments() []*Deployment {
@@ -2027,7 +2315,7 @@ type Event_EvalStarted struct {
 
 func (x *Event_EvalStarted) Reset() {
 	*x = Event_EvalStarted{}
-	mi := &file_pkg_protobuf_services_proto_msgTypes[17]
+	mi := &file_pkg_protobuf_services_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2039,7 +2327,7 @@ func (x *Event_EvalStarted) String() string {
 func (*Event_EvalStarted) ProtoMessage() {}
 
 func (x *Event_EvalStarted) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_protobuf_services_proto_msgTypes[17]
+	mi := &file_pkg_protobuf_services_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2071,7 +2359,7 @@ type Event_EvalFinished struct {
 
 func (x *Event_EvalFinished) Reset() {
 	*x = Event_EvalFinished{}
-	mi := &file_pkg_protobuf_services_proto_msgTypes[18]
+	mi := &file_pkg_protobuf_services_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2083,7 +2371,7 @@ func (x *Event_EvalFinished) String() string {
 func (*Event_EvalFinished) ProtoMessage() {}
 
 func (x *Event_EvalFinished) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_protobuf_services_proto_msgTypes[18]
+	mi := &file_pkg_protobuf_services_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2115,7 +2403,7 @@ type Event_BuildStarted struct {
 
 func (x *Event_BuildStarted) Reset() {
 	*x = Event_BuildStarted{}
-	mi := &file_pkg_protobuf_services_proto_msgTypes[19]
+	mi := &file_pkg_protobuf_services_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2127,7 +2415,7 @@ func (x *Event_BuildStarted) String() string {
 func (*Event_BuildStarted) ProtoMessage() {}
 
 func (x *Event_BuildStarted) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_protobuf_services_proto_msgTypes[19]
+	mi := &file_pkg_protobuf_services_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2159,7 +2447,7 @@ type Event_BuildFinished struct {
 
 func (x *Event_BuildFinished) Reset() {
 	*x = Event_BuildFinished{}
-	mi := &file_pkg_protobuf_services_proto_msgTypes[20]
+	mi := &file_pkg_protobuf_services_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2171,7 +2459,7 @@ func (x *Event_BuildFinished) String() string {
 func (*Event_BuildFinished) ProtoMessage() {}
 
 func (x *Event_BuildFinished) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_protobuf_services_proto_msgTypes[20]
+	mi := &file_pkg_protobuf_services_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2204,7 +2492,7 @@ type Event_ConfirmationSubmitted struct {
 
 func (x *Event_ConfirmationSubmitted) Reset() {
 	*x = Event_ConfirmationSubmitted{}
-	mi := &file_pkg_protobuf_services_proto_msgTypes[21]
+	mi := &file_pkg_protobuf_services_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2216,7 +2504,7 @@ func (x *Event_ConfirmationSubmitted) String() string {
 func (*Event_ConfirmationSubmitted) ProtoMessage() {}
 
 func (x *Event_ConfirmationSubmitted) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_protobuf_services_proto_msgTypes[21]
+	mi := &file_pkg_protobuf_services_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2255,7 +2543,7 @@ type Event_ConfirmationCancelled struct {
 
 func (x *Event_ConfirmationCancelled) Reset() {
 	*x = Event_ConfirmationCancelled{}
-	mi := &file_pkg_protobuf_services_proto_msgTypes[22]
+	mi := &file_pkg_protobuf_services_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2267,7 +2555,7 @@ func (x *Event_ConfirmationCancelled) String() string {
 func (*Event_ConfirmationCancelled) ProtoMessage() {}
 
 func (x *Event_ConfirmationCancelled) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_protobuf_services_proto_msgTypes[22]
+	mi := &file_pkg_protobuf_services_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2300,7 +2588,7 @@ type Event_ConfirmationConfirmed struct {
 
 func (x *Event_ConfirmationConfirmed) Reset() {
 	*x = Event_ConfirmationConfirmed{}
-	mi := &file_pkg_protobuf_services_proto_msgTypes[23]
+	mi := &file_pkg_protobuf_services_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2312,7 +2600,7 @@ func (x *Event_ConfirmationConfirmed) String() string {
 func (*Event_ConfirmationConfirmed) ProtoMessage() {}
 
 func (x *Event_ConfirmationConfirmed) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_protobuf_services_proto_msgTypes[23]
+	mi := &file_pkg_protobuf_services_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2350,7 +2638,7 @@ type Event_Resume struct {
 
 func (x *Event_Resume) Reset() {
 	*x = Event_Resume{}
-	mi := &file_pkg_protobuf_services_proto_msgTypes[24]
+	mi := &file_pkg_protobuf_services_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2362,7 +2650,7 @@ func (x *Event_Resume) String() string {
 func (*Event_Resume) ProtoMessage() {}
 
 func (x *Event_Resume) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_protobuf_services_proto_msgTypes[24]
+	mi := &file_pkg_protobuf_services_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2386,7 +2674,7 @@ type Event_Suspend struct {
 
 func (x *Event_Suspend) Reset() {
 	*x = Event_Suspend{}
-	mi := &file_pkg_protobuf_services_proto_msgTypes[25]
+	mi := &file_pkg_protobuf_services_proto_msgTypes[29]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2398,7 +2686,7 @@ func (x *Event_Suspend) String() string {
 func (*Event_Suspend) ProtoMessage() {}
 
 func (x *Event_Suspend) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_protobuf_services_proto_msgTypes[25]
+	mi := &file_pkg_protobuf_services_proto_msgTypes[29]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2423,7 +2711,7 @@ type Event_DeploymentStarted struct {
 
 func (x *Event_DeploymentStarted) Reset() {
 	*x = Event_DeploymentStarted{}
-	mi := &file_pkg_protobuf_services_proto_msgTypes[26]
+	mi := &file_pkg_protobuf_services_proto_msgTypes[30]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2435,7 +2723,7 @@ func (x *Event_DeploymentStarted) String() string {
 func (*Event_DeploymentStarted) ProtoMessage() {}
 
 func (x *Event_DeploymentStarted) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_protobuf_services_proto_msgTypes[26]
+	mi := &file_pkg_protobuf_services_proto_msgTypes[30]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2467,7 +2755,7 @@ type Event_DeploymentFinished struct {
 
 func (x *Event_DeploymentFinished) Reset() {
 	*x = Event_DeploymentFinished{}
-	mi := &file_pkg_protobuf_services_proto_msgTypes[27]
+	mi := &file_pkg_protobuf_services_proto_msgTypes[31]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2479,7 +2767,7 @@ func (x *Event_DeploymentFinished) String() string {
 func (*Event_DeploymentFinished) ProtoMessage() {}
 
 func (x *Event_DeploymentFinished) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_protobuf_services_proto_msgTypes[27]
+	mi := &file_pkg_protobuf_services_proto_msgTypes[31]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2511,7 +2799,7 @@ type Event_RebootRequired struct {
 
 func (x *Event_RebootRequired) Reset() {
 	*x = Event_RebootRequired{}
-	mi := &file_pkg_protobuf_services_proto_msgTypes[28]
+	mi := &file_pkg_protobuf_services_proto_msgTypes[32]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2523,7 +2811,7 @@ func (x *Event_RebootRequired) String() string {
 func (*Event_RebootRequired) ProtoMessage() {}
 
 func (x *Event_RebootRequired) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_protobuf_services_proto_msgTypes[28]
+	mi := &file_pkg_protobuf_services_proto_msgTypes[32]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2555,7 +2843,7 @@ type Event_ManagerState struct {
 
 func (x *Event_ManagerState) Reset() {
 	*x = Event_ManagerState{}
-	mi := &file_pkg_protobuf_services_proto_msgTypes[29]
+	mi := &file_pkg_protobuf_services_proto_msgTypes[33]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2567,7 +2855,7 @@ func (x *Event_ManagerState) String() string {
 func (*Event_ManagerState) ProtoMessage() {}
 
 func (x *Event_ManagerState) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_protobuf_services_proto_msgTypes[29]
+	mi := &file_pkg_protobuf_services_proto_msgTypes[33]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2596,6 +2884,7 @@ type Event_Fetched struct {
 	// Types that are valid to be assigned to Type:
 	//
 	//	*Event_Fetched_GitRepositoryStatus
+	//	*Event_Fetched_Niks3Status
 	Type          isEvent_Fetched_Type `protobuf_oneof:"Type"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -2603,7 +2892,7 @@ type Event_Fetched struct {
 
 func (x *Event_Fetched) Reset() {
 	*x = Event_Fetched{}
-	mi := &file_pkg_protobuf_services_proto_msgTypes[30]
+	mi := &file_pkg_protobuf_services_proto_msgTypes[34]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2615,7 +2904,7 @@ func (x *Event_Fetched) String() string {
 func (*Event_Fetched) ProtoMessage() {}
 
 func (x *Event_Fetched) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_protobuf_services_proto_msgTypes[30]
+	mi := &file_pkg_protobuf_services_proto_msgTypes[34]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2654,6 +2943,15 @@ func (x *Event_Fetched) GetGitRepositoryStatus() *GitRepositoryStatus {
 	return nil
 }
 
+func (x *Event_Fetched) GetNiks3Status() *Niks3Status {
+	if x != nil {
+		if x, ok := x.Type.(*Event_Fetched_Niks3Status); ok {
+			return x.Niks3Status
+		}
+	}
+	return nil
+}
+
 type isEvent_Fetched_Type interface {
 	isEvent_Fetched_Type()
 }
@@ -2662,7 +2960,13 @@ type Event_Fetched_GitRepositoryStatus struct {
 	GitRepositoryStatus *GitRepositoryStatus `protobuf:"bytes,3,opt,name=gitRepositoryStatus,oneof"`
 }
 
+type Event_Fetched_Niks3Status struct {
+	Niks3Status *Niks3Status `protobuf:"bytes,4,opt,name=niks3Status,oneof"`
+}
+
 func (*Event_Fetched_GitRepositoryStatus) isEvent_Fetched_Type() {}
+
+func (*Event_Fetched_Niks3Status) isEvent_Fetched_Type() {}
 
 type Event_Log struct {
 	state      protoimpl.MessageState `protogen:"open.v1"`
@@ -2680,7 +2984,7 @@ type Event_Log struct {
 
 func (x *Event_Log) Reset() {
 	*x = Event_Log{}
-	mi := &file_pkg_protobuf_services_proto_msgTypes[31]
+	mi := &file_pkg_protobuf_services_proto_msgTypes[35]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2692,7 +2996,7 @@ func (x *Event_Log) String() string {
 func (*Event_Log) ProtoMessage() {}
 
 func (x *Event_Log) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_protobuf_services_proto_msgTypes[31]
+	mi := &file_pkg_protobuf_services_proto_msgTypes[35]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2786,7 +3090,7 @@ type Event_Log_Open struct {
 
 func (x *Event_Log_Open) Reset() {
 	*x = Event_Log_Open{}
-	mi := &file_pkg_protobuf_services_proto_msgTypes[32]
+	mi := &file_pkg_protobuf_services_proto_msgTypes[36]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2798,7 +3102,7 @@ func (x *Event_Log_Open) String() string {
 func (*Event_Log_Open) ProtoMessage() {}
 
 func (x *Event_Log_Open) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_protobuf_services_proto_msgTypes[32]
+	mi := &file_pkg_protobuf_services_proto_msgTypes[36]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2822,7 +3126,7 @@ type Event_Log_Close struct {
 
 func (x *Event_Log_Close) Reset() {
 	*x = Event_Log_Close{}
-	mi := &file_pkg_protobuf_services_proto_msgTypes[33]
+	mi := &file_pkg_protobuf_services_proto_msgTypes[37]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2834,7 +3138,7 @@ func (x *Event_Log_Close) String() string {
 func (*Event_Log_Close) ProtoMessage() {}
 
 func (x *Event_Log_Close) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_protobuf_services_proto_msgTypes[33]
+	mi := &file_pkg_protobuf_services_proto_msgTypes[37]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2861,7 +3165,7 @@ type Event_Log_Line struct {
 
 func (x *Event_Log_Line) Reset() {
 	*x = Event_Log_Line{}
-	mi := &file_pkg_protobuf_services_proto_msgTypes[34]
+	mi := &file_pkg_protobuf_services_proto_msgTypes[38]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2873,7 +3177,7 @@ func (x *Event_Log_Line) String() string {
 func (*Event_Log_Line) ProtoMessage() {}
 
 func (x *Event_Log_Line) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_protobuf_services_proto_msgTypes[34]
+	mi := &file_pkg_protobuf_services_proto_msgTypes[38]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2909,7 +3213,7 @@ const file_pkg_protobuf_services_proto_rawDesc = "" +
 	"\n" +
 	"\x1bpkg/protobuf/services.proto\x12\bprotobuf\x1a\x1bgoogle/protobuf/empty.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x1egoogle/protobuf/wrappers.proto\"<\n" +
 	"\tOperation\x12/\n" +
-	"\x13operation_submitted\x18\x01 \x01(\tR\x12operationSubmitted\"\xdb\x12\n" +
+	"\x13operation_submitted\x18\x01 \x01(\tR\x12operationSubmitted\"\x96\x13\n" +
 	"\x05Event\x12G\n" +
 	"\x0fevalStartedType\x18\x01 \x01(\v2\x1b.protobuf.Event.EvalStartedH\x00R\x0fevalStartedType\x12J\n" +
 	"\x10evalFinishedType\x18\x02 \x01(\v2\x1c.protobuf.Event.EvalFinishedH\x00R\x10evalFinishedType\x12J\n" +
@@ -2967,10 +3271,11 @@ const file_pkg_protobuf_services_proto_rawDesc = "" +
 	"deployment\x18\x01 \x01(\v2\x14.protobuf.DeploymentR\n" +
 	"deployment\x1a5\n" +
 	"\fManagerState\x12%\n" +
-	"\x05state\x18\x01 \x01(\v2\x0f.protobuf.StateR\x05state\x1a\x80\x01\n" +
+	"\x05state\x18\x01 \x01(\v2\x0f.protobuf.StateR\x05state\x1a\xbb\x01\n" +
 	"\aFetched\x12\x1a\n" +
 	"\bverified\x18\x02 \x01(\bR\bverified\x12Q\n" +
-	"\x13gitRepositoryStatus\x18\x03 \x01(\v2\x1d.protobuf.GitRepositoryStatusH\x00R\x13gitRepositoryStatusB\x06\n" +
+	"\x13gitRepositoryStatus\x18\x03 \x01(\v2\x1d.protobuf.GitRepositoryStatusH\x00R\x13gitRepositoryStatus\x129\n" +
+	"\vniks3Status\x18\x04 \x01(\v2\x15.protobuf.Niks3StatusH\x00R\vniks3StatusB\x06\n" +
 	"\x04Type\x1a\xa5\x02\n" +
 	"\x03Log\x12\x1f\n" +
 	"\vobject_type\x18\x04 \x01(\tR\n" +
@@ -3004,9 +3309,16 @@ const file_pkg_protobuf_services_proto_rawDesc = "" +
 	"\x0emain_commit_id\x18\n" +
 	" \x01(\tR\fmainCommitId\x12(\n" +
 	"\x10main_remote_name\x18\v \x01(\tR\x0emainRemoteName\x12(\n" +
-	"\x10main_branch_name\x18\f \x01(\tR\x0emainBranchName\"5\n" +
+	"\x10main_branch_name\x18\f \x01(\tR\x0emainBranchName\"c\n" +
+	"\x05Niks3\x12\x1a\n" +
+	"\bhostname\x18\x01 \x01(\tR\bhostname\x12\x1f\n" +
+	"\vremote_name\x18\x02 \x01(\tR\n" +
+	"remoteName\x12\x1d\n" +
+	"\n" +
+	"store_path\x18\x03 \x01(\tR\tstorePath\"^\n" +
 	"\x06Source\x12!\n" +
-	"\x03git\x18\x01 \x01(\v2\r.protobuf.GitH\x00R\x03gitB\b\n" +
+	"\x03git\x18\x01 \x01(\v2\r.protobuf.GitH\x00R\x03git\x12'\n" +
+	"\x05niks3\x18\x02 \x01(\v2\x0f.protobuf.Niks3H\x00R\x05niks3B\b\n" +
 	"\x06source\"\xaf\n" +
 	"\n" +
 	"\n" +
@@ -3108,11 +3420,12 @@ const file_pkg_protobuf_services_proto_rawDesc = "" +
 	"\tconfirmed\x18\x03 \x01(\tR\tconfirmed\x121\n" +
 	"\x14autoconfirm_duration\x18\x04 \x01(\x03R\x13autoconfirmDuration\x12P\n" +
 	"\x16autoconfirm_started_at\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\x14autoconfirmStartedAt\x12K\n" +
-	"\x13autoconfirm_started\x18\x06 \x01(\v2\x1a.google.protobuf.BoolValueR\x12autoconfirmStarted\"\xa5\x01\n" +
+	"\x13autoconfirm_started\x18\x06 \x01(\v2\x1a.google.protobuf.BoolValueR\x12autoconfirmStarted\"\xe1\x01\n" +
 	"\aFetcher\x12;\n" +
 	"\vis_fetching\x18\x01 \x01(\v2\x1a.google.protobuf.BoolValueR\n" +
 	"isFetching\x12S\n" +
-	"\x15git_repository_status\x18\x02 \x01(\v2\x1d.protobuf.GitRepositoryStatusH\x00R\x13gitRepositoryStatusB\b\n" +
+	"\x15git_repository_status\x18\x02 \x01(\v2\x1d.protobuf.GitRepositoryStatusH\x00R\x13gitRepositoryStatus\x12:\n" +
+	"\fniks3_status\x18\x03 \x01(\v2\x15.protobuf.Niks3StatusH\x00R\vniks3StatusB\b\n" +
 	"\x06status\"\x91\x01\n" +
 	"\x06Branch\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x1b\n" +
@@ -3129,7 +3442,25 @@ const file_pkg_protobuf_services_proto_rawDesc = "" +
 	"\atesting\x18\x05 \x01(\v2\x10.protobuf.BranchR\atesting\x129\n" +
 	"\n" +
 	"fetched_at\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\tfetchedAt\x124\n" +
-	"\afetched\x18\a \x01(\v2\x1a.google.protobuf.BoolValueR\afetched\"\xe4\x05\n" +
+	"\afetched\x18\a \x01(\v2\x1a.google.protobuf.BoolValueR\afetched\"\xf9\x01\n" +
+	"\vNiks3Remote\x12\x12\n" +
+	"\x04name\x18\x01 \x01(\tR\x04name\x12\x10\n" +
+	"\x03url\x18\x02 \x01(\tR\x03url\x12+\n" +
+	"\apininfo\x18\x03 \x01(\v2\x11.protobuf.PinInfoR\apininfo\x129\n" +
+	"\n" +
+	"fetched_at\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\tfetchedAt\x124\n" +
+	"\afetched\x18\x05 \x01(\v2\x1a.google.protobuf.BoolValueR\afetched\x12&\n" +
+	"\x0ffetch_error_msg\x18\x06 \x01(\tR\rfetchErrorMsg\"\xb2\x01\n" +
+	"\aPinInfo\x12\x12\n" +
+	"\x04name\x18\x01 \x01(\tR\x04name\x12\x1d\n" +
+	"\n" +
+	"store_path\x18\x02 \x01(\tR\tstorePath\x129\n" +
+	"\n" +
+	"created_at\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\x129\n" +
+	"\n" +
+	"updated_at\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\tupdatedAt\">\n" +
+	"\vNiks3Status\x12/\n" +
+	"\aremotes\x18\x01 \x03(\v2\x15.protobuf.Niks3RemoteR\aremotes\"\xe4\x05\n" +
 	"\x13GitRepositoryStatus\x12,\n" +
 	"\x12selected_commit_id\x18\x01 \x01(\tR\x10selectedCommitId\x12.\n" +
 	"\x13selected_commit_msg\x18\x02 \x01(\tR\x11selectedCommitMsg\x120\n" +
@@ -3147,7 +3478,7 @@ const file_pkg_protobuf_services_proto_rawDesc = "" +
 	"\terror_msg\x18\r \x01(\tR\berrorMsg\"Y\n" +
 	"\rDeployerState\x12!\n" +
 	"\fis_suspended\x18\x01 \x01(\bR\visSuspended\x12%\n" +
-	"\x0esuspend_reason\x18\x02 \x01(\tR\rsuspendReason\"\xe3\x04\n" +
+	"\x0esuspend_reason\x18\x02 \x01(\tR\rsuspendReason\"\xbb\x05\n" +
 	"\x05Store\x126\n" +
 	"\vdeployments\x18\x01 \x03(\v2\x14.protobuf.DeploymentR\vdeployments\x126\n" +
 	"\vgenerations\x18\x02 \x03(\v2\x14.protobuf.GenerationR\vgenerations\x12/\n" +
@@ -3160,7 +3491,9 @@ const file_pkg_protobuf_services_proto_rawDesc = "" +
 	"\x1edeployment_boot_entry_capacity\x18\t \x01(\x05R\x1bdeploymentBootEntryCapacity\x12D\n" +
 	"\x1edeployment_successful_capacity\x18\n" +
 	" \x01(\x05R\x1cdeploymentSuccessfulCapacity\x126\n" +
-	"\x17deployment_any_capacity\x18\v \x01(\x05R\x15deploymentAnyCapacity2\xaf\x03\n" +
+	"\x17deployment_any_capacity\x18\v \x01(\x05R\x15deploymentAnyCapacity\x12/\n" +
+	"\x13deployment_capacity\x18\f \x01(\x05R\x12deploymentCapacity\x12%\n" +
+	"\x0edeployments_gc\x18\r \x03(\tR\rdeploymentsGc2\xaf\x03\n" +
 	"\x05Comin\x125\n" +
 	"\bGetState\x12\x16.google.protobuf.Empty\x1a\x0f.protobuf.State\"\x00\x129\n" +
 	"\x05Fetch\x12\x16.google.protobuf.Empty\x1a\x16.google.protobuf.Empty\"\x00\x12;\n" +
@@ -3182,144 +3515,157 @@ func file_pkg_protobuf_services_proto_rawDescGZIP() []byte {
 	return file_pkg_protobuf_services_proto_rawDescData
 }
 
-var file_pkg_protobuf_services_proto_msgTypes = make([]protoimpl.MessageInfo, 37)
+var file_pkg_protobuf_services_proto_msgTypes = make([]protoimpl.MessageInfo, 41)
 var file_pkg_protobuf_services_proto_goTypes = []any{
 	(*Operation)(nil),                   // 0: protobuf.Operation
 	(*Event)(nil),                       // 1: protobuf.Event
 	(*ConfirmRequest)(nil),              // 2: protobuf.ConfirmRequest
 	(*Git)(nil),                         // 3: protobuf.Git
-	(*Source)(nil),                      // 4: protobuf.Source
-	(*Generation)(nil),                  // 5: protobuf.Generation
-	(*Deployment)(nil),                  // 6: protobuf.Deployment
-	(*State)(nil),                       // 7: protobuf.State
-	(*Deployer)(nil),                    // 8: protobuf.Deployer
-	(*Builder)(nil),                     // 9: protobuf.Builder
-	(*Confirmer)(nil),                   // 10: protobuf.Confirmer
-	(*Fetcher)(nil),                     // 11: protobuf.Fetcher
-	(*Branch)(nil),                      // 12: protobuf.Branch
-	(*Remote)(nil),                      // 13: protobuf.Remote
-	(*GitRepositoryStatus)(nil),         // 14: protobuf.GitRepositoryStatus
-	(*DeployerState)(nil),               // 15: protobuf.DeployerState
-	(*Store)(nil),                       // 16: protobuf.Store
-	(*Event_EvalStarted)(nil),           // 17: protobuf.Event.EvalStarted
-	(*Event_EvalFinished)(nil),          // 18: protobuf.Event.EvalFinished
-	(*Event_BuildStarted)(nil),          // 19: protobuf.Event.BuildStarted
-	(*Event_BuildFinished)(nil),         // 20: protobuf.Event.BuildFinished
-	(*Event_ConfirmationSubmitted)(nil), // 21: protobuf.Event.ConfirmationSubmitted
-	(*Event_ConfirmationCancelled)(nil), // 22: protobuf.Event.ConfirmationCancelled
-	(*Event_ConfirmationConfirmed)(nil), // 23: protobuf.Event.ConfirmationConfirmed
-	(*Event_Resume)(nil),                // 24: protobuf.Event.Resume
-	(*Event_Suspend)(nil),               // 25: protobuf.Event.Suspend
-	(*Event_DeploymentStarted)(nil),     // 26: protobuf.Event.DeploymentStarted
-	(*Event_DeploymentFinished)(nil),    // 27: protobuf.Event.DeploymentFinished
-	(*Event_RebootRequired)(nil),        // 28: protobuf.Event.RebootRequired
-	(*Event_ManagerState)(nil),          // 29: protobuf.Event.ManagerState
-	(*Event_Fetched)(nil),               // 30: protobuf.Event.Fetched
-	(*Event_Log)(nil),                   // 31: protobuf.Event.Log
-	(*Event_Log_Open)(nil),              // 32: protobuf.Event.Log.Open
-	(*Event_Log_Close)(nil),             // 33: protobuf.Event.Log.Close
-	(*Event_Log_Line)(nil),              // 34: protobuf.Event.Log.Line
-	nil,                                 // 35: protobuf.Deployment.CurrentInhibitorsEntry
-	nil,                                 // 36: protobuf.Deployment.NewInhibitorsEntry
-	(*timestamppb.Timestamp)(nil),       // 37: google.protobuf.Timestamp
-	(*wrapperspb.BoolValue)(nil),        // 38: google.protobuf.BoolValue
-	(*emptypb.Empty)(nil),               // 39: google.protobuf.Empty
+	(*Niks3)(nil),                       // 4: protobuf.Niks3
+	(*Source)(nil),                      // 5: protobuf.Source
+	(*Generation)(nil),                  // 6: protobuf.Generation
+	(*Deployment)(nil),                  // 7: protobuf.Deployment
+	(*State)(nil),                       // 8: protobuf.State
+	(*Deployer)(nil),                    // 9: protobuf.Deployer
+	(*Builder)(nil),                     // 10: protobuf.Builder
+	(*Confirmer)(nil),                   // 11: protobuf.Confirmer
+	(*Fetcher)(nil),                     // 12: protobuf.Fetcher
+	(*Branch)(nil),                      // 13: protobuf.Branch
+	(*Remote)(nil),                      // 14: protobuf.Remote
+	(*Niks3Remote)(nil),                 // 15: protobuf.Niks3Remote
+	(*PinInfo)(nil),                     // 16: protobuf.PinInfo
+	(*Niks3Status)(nil),                 // 17: protobuf.Niks3Status
+	(*GitRepositoryStatus)(nil),         // 18: protobuf.GitRepositoryStatus
+	(*DeployerState)(nil),               // 19: protobuf.DeployerState
+	(*Store)(nil),                       // 20: protobuf.Store
+	(*Event_EvalStarted)(nil),           // 21: protobuf.Event.EvalStarted
+	(*Event_EvalFinished)(nil),          // 22: protobuf.Event.EvalFinished
+	(*Event_BuildStarted)(nil),          // 23: protobuf.Event.BuildStarted
+	(*Event_BuildFinished)(nil),         // 24: protobuf.Event.BuildFinished
+	(*Event_ConfirmationSubmitted)(nil), // 25: protobuf.Event.ConfirmationSubmitted
+	(*Event_ConfirmationCancelled)(nil), // 26: protobuf.Event.ConfirmationCancelled
+	(*Event_ConfirmationConfirmed)(nil), // 27: protobuf.Event.ConfirmationConfirmed
+	(*Event_Resume)(nil),                // 28: protobuf.Event.Resume
+	(*Event_Suspend)(nil),               // 29: protobuf.Event.Suspend
+	(*Event_DeploymentStarted)(nil),     // 30: protobuf.Event.DeploymentStarted
+	(*Event_DeploymentFinished)(nil),    // 31: protobuf.Event.DeploymentFinished
+	(*Event_RebootRequired)(nil),        // 32: protobuf.Event.RebootRequired
+	(*Event_ManagerState)(nil),          // 33: protobuf.Event.ManagerState
+	(*Event_Fetched)(nil),               // 34: protobuf.Event.Fetched
+	(*Event_Log)(nil),                   // 35: protobuf.Event.Log
+	(*Event_Log_Open)(nil),              // 36: protobuf.Event.Log.Open
+	(*Event_Log_Close)(nil),             // 37: protobuf.Event.Log.Close
+	(*Event_Log_Line)(nil),              // 38: protobuf.Event.Log.Line
+	nil,                                 // 39: protobuf.Deployment.CurrentInhibitorsEntry
+	nil,                                 // 40: protobuf.Deployment.NewInhibitorsEntry
+	(*timestamppb.Timestamp)(nil),       // 41: google.protobuf.Timestamp
+	(*wrapperspb.BoolValue)(nil),        // 42: google.protobuf.BoolValue
+	(*emptypb.Empty)(nil),               // 43: google.protobuf.Empty
 }
 var file_pkg_protobuf_services_proto_depIdxs = []int32{
-	17, // 0: protobuf.Event.evalStartedType:type_name -> protobuf.Event.EvalStarted
-	18, // 1: protobuf.Event.evalFinishedType:type_name -> protobuf.Event.EvalFinished
-	19, // 2: protobuf.Event.buildStartedType:type_name -> protobuf.Event.BuildStarted
-	20, // 3: protobuf.Event.buildFinishedType:type_name -> protobuf.Event.BuildFinished
-	21, // 4: protobuf.Event.confirmationSubmittedType:type_name -> protobuf.Event.ConfirmationSubmitted
-	22, // 5: protobuf.Event.confirmationCancelledType:type_name -> protobuf.Event.ConfirmationCancelled
-	23, // 6: protobuf.Event.confirmationConfirmedType:type_name -> protobuf.Event.ConfirmationConfirmed
-	24, // 7: protobuf.Event.resume:type_name -> protobuf.Event.Resume
-	25, // 8: protobuf.Event.suspend:type_name -> protobuf.Event.Suspend
-	26, // 9: protobuf.Event.deploymentStartedType:type_name -> protobuf.Event.DeploymentStarted
-	27, // 10: protobuf.Event.deploymentFinishedType:type_name -> protobuf.Event.DeploymentFinished
-	28, // 11: protobuf.Event.rebootRequired:type_name -> protobuf.Event.RebootRequired
-	29, // 12: protobuf.Event.managerState:type_name -> protobuf.Event.ManagerState
-	30, // 13: protobuf.Event.fetched:type_name -> protobuf.Event.Fetched
-	31, // 14: protobuf.Event.log:type_name -> protobuf.Event.Log
-	37, // 15: protobuf.Event.createdAt:type_name -> google.protobuf.Timestamp
-	38, // 16: protobuf.Git.selected_branch_is_testing:type_name -> google.protobuf.BoolValue
+	21, // 0: protobuf.Event.evalStartedType:type_name -> protobuf.Event.EvalStarted
+	22, // 1: protobuf.Event.evalFinishedType:type_name -> protobuf.Event.EvalFinished
+	23, // 2: protobuf.Event.buildStartedType:type_name -> protobuf.Event.BuildStarted
+	24, // 3: protobuf.Event.buildFinishedType:type_name -> protobuf.Event.BuildFinished
+	25, // 4: protobuf.Event.confirmationSubmittedType:type_name -> protobuf.Event.ConfirmationSubmitted
+	26, // 5: protobuf.Event.confirmationCancelledType:type_name -> protobuf.Event.ConfirmationCancelled
+	27, // 6: protobuf.Event.confirmationConfirmedType:type_name -> protobuf.Event.ConfirmationConfirmed
+	28, // 7: protobuf.Event.resume:type_name -> protobuf.Event.Resume
+	29, // 8: protobuf.Event.suspend:type_name -> protobuf.Event.Suspend
+	30, // 9: protobuf.Event.deploymentStartedType:type_name -> protobuf.Event.DeploymentStarted
+	31, // 10: protobuf.Event.deploymentFinishedType:type_name -> protobuf.Event.DeploymentFinished
+	32, // 11: protobuf.Event.rebootRequired:type_name -> protobuf.Event.RebootRequired
+	33, // 12: protobuf.Event.managerState:type_name -> protobuf.Event.ManagerState
+	34, // 13: protobuf.Event.fetched:type_name -> protobuf.Event.Fetched
+	35, // 14: protobuf.Event.log:type_name -> protobuf.Event.Log
+	41, // 15: protobuf.Event.createdAt:type_name -> google.protobuf.Timestamp
+	42, // 16: protobuf.Git.selected_branch_is_testing:type_name -> google.protobuf.BoolValue
 	3,  // 17: protobuf.Source.git:type_name -> protobuf.Git
-	4,  // 18: protobuf.Generation.source:type_name -> protobuf.Source
-	38, // 19: protobuf.Generation.selected_branch_is_testing:type_name -> google.protobuf.BoolValue
-	37, // 20: protobuf.Generation.eval_started_at:type_name -> google.protobuf.Timestamp
-	37, // 21: protobuf.Generation.eval_ended_at:type_name -> google.protobuf.Timestamp
-	37, // 22: protobuf.Generation.build_started_at:type_name -> google.protobuf.Timestamp
-	37, // 23: protobuf.Generation.build_ended_at:type_name -> google.protobuf.Timestamp
-	5,  // 24: protobuf.Deployment.generation:type_name -> protobuf.Generation
-	37, // 25: protobuf.Deployment.started_at:type_name -> google.protobuf.Timestamp
-	37, // 26: protobuf.Deployment.ended_at:type_name -> google.protobuf.Timestamp
-	38, // 27: protobuf.Deployment.restart_comin:type_name -> google.protobuf.BoolValue
-	37, // 28: protobuf.Deployment.created_at:type_name -> google.protobuf.Timestamp
-	35, // 29: protobuf.Deployment.current_inhibitors:type_name -> protobuf.Deployment.CurrentInhibitorsEntry
-	36, // 30: protobuf.Deployment.new_inhibitors:type_name -> protobuf.Deployment.NewInhibitorsEntry
-	38, // 31: protobuf.State.need_to_reboot:type_name -> google.protobuf.BoolValue
-	38, // 32: protobuf.State.is_suspended:type_name -> google.protobuf.BoolValue
-	9,  // 33: protobuf.State.builder:type_name -> protobuf.Builder
-	8,  // 34: protobuf.State.deployer:type_name -> protobuf.Deployer
-	11, // 35: protobuf.State.fetcher:type_name -> protobuf.Fetcher
-	16, // 36: protobuf.State.store:type_name -> protobuf.Store
-	10, // 37: protobuf.State.build_confirmer:type_name -> protobuf.Confirmer
-	10, // 38: protobuf.State.deploy_confirmer:type_name -> protobuf.Confirmer
-	38, // 39: protobuf.Deployer.is_deploying:type_name -> google.protobuf.BoolValue
-	6,  // 40: protobuf.Deployer.deployment:type_name -> protobuf.Deployment
-	5,  // 41: protobuf.Deployer.generation_to_deploy:type_name -> protobuf.Generation
-	38, // 42: protobuf.Deployer.is_suspended:type_name -> google.protobuf.BoolValue
-	38, // 43: protobuf.Builder.is_evaluating:type_name -> google.protobuf.BoolValue
-	38, // 44: protobuf.Builder.is_building:type_name -> google.protobuf.BoolValue
-	5,  // 45: protobuf.Builder.generation:type_name -> protobuf.Generation
-	38, // 46: protobuf.Builder.is_suspended:type_name -> google.protobuf.BoolValue
-	37, // 47: protobuf.Builder.build_retry_at:type_name -> google.protobuf.Timestamp
-	37, // 48: protobuf.Confirmer.autoconfirm_started_at:type_name -> google.protobuf.Timestamp
-	38, // 49: protobuf.Confirmer.autoconfirm_started:type_name -> google.protobuf.BoolValue
-	38, // 50: protobuf.Fetcher.is_fetching:type_name -> google.protobuf.BoolValue
-	14, // 51: protobuf.Fetcher.git_repository_status:type_name -> protobuf.GitRepositoryStatus
-	12, // 52: protobuf.Remote.main:type_name -> protobuf.Branch
-	12, // 53: protobuf.Remote.testing:type_name -> protobuf.Branch
-	37, // 54: protobuf.Remote.fetched_at:type_name -> google.protobuf.Timestamp
-	38, // 55: protobuf.Remote.fetched:type_name -> google.protobuf.BoolValue
-	38, // 56: protobuf.GitRepositoryStatus.selected_branch_is_testing:type_name -> google.protobuf.BoolValue
-	38, // 57: protobuf.GitRepositoryStatus.selected_commit_signed:type_name -> google.protobuf.BoolValue
-	38, // 58: protobuf.GitRepositoryStatus.selected_commit_should_be_signed:type_name -> google.protobuf.BoolValue
-	13, // 59: protobuf.GitRepositoryStatus.remotes:type_name -> protobuf.Remote
-	6,  // 60: protobuf.Store.deployments:type_name -> protobuf.Deployment
-	5,  // 61: protobuf.Store.generations:type_name -> protobuf.Generation
-	15, // 62: protobuf.Store.deployer:type_name -> protobuf.DeployerState
-	5,  // 63: protobuf.Event.EvalStarted.generation:type_name -> protobuf.Generation
-	5,  // 64: protobuf.Event.EvalFinished.generation:type_name -> protobuf.Generation
-	5,  // 65: protobuf.Event.BuildStarted.generation:type_name -> protobuf.Generation
-	5,  // 66: protobuf.Event.BuildFinished.generation:type_name -> protobuf.Generation
-	6,  // 67: protobuf.Event.DeploymentStarted.deployment:type_name -> protobuf.Deployment
-	6,  // 68: protobuf.Event.DeploymentFinished.deployment:type_name -> protobuf.Deployment
-	6,  // 69: protobuf.Event.RebootRequired.deployment:type_name -> protobuf.Deployment
-	7,  // 70: protobuf.Event.ManagerState.state:type_name -> protobuf.State
-	14, // 71: protobuf.Event.Fetched.gitRepositoryStatus:type_name -> protobuf.GitRepositoryStatus
-	32, // 72: protobuf.Event.Log.open:type_name -> protobuf.Event.Log.Open
-	33, // 73: protobuf.Event.Log.close:type_name -> protobuf.Event.Log.Close
-	34, // 74: protobuf.Event.Log.line:type_name -> protobuf.Event.Log.Line
-	39, // 75: protobuf.Comin.GetState:input_type -> google.protobuf.Empty
-	39, // 76: protobuf.Comin.Fetch:input_type -> google.protobuf.Empty
-	39, // 77: protobuf.Comin.Suspend:input_type -> google.protobuf.Empty
-	39, // 78: protobuf.Comin.Resume:input_type -> google.protobuf.Empty
-	2,  // 79: protobuf.Comin.Confirm:input_type -> protobuf.ConfirmRequest
-	39, // 80: protobuf.Comin.Events:input_type -> google.protobuf.Empty
-	0,  // 81: protobuf.Comin.DeploymentLatestSubmit:input_type -> protobuf.Operation
-	7,  // 82: protobuf.Comin.GetState:output_type -> protobuf.State
-	39, // 83: protobuf.Comin.Fetch:output_type -> google.protobuf.Empty
-	39, // 84: protobuf.Comin.Suspend:output_type -> google.protobuf.Empty
-	39, // 85: protobuf.Comin.Resume:output_type -> google.protobuf.Empty
-	39, // 86: protobuf.Comin.Confirm:output_type -> google.protobuf.Empty
-	1,  // 87: protobuf.Comin.Events:output_type -> protobuf.Event
-	39, // 88: protobuf.Comin.DeploymentLatestSubmit:output_type -> google.protobuf.Empty
-	82, // [82:89] is the sub-list for method output_type
-	75, // [75:82] is the sub-list for method input_type
-	75, // [75:75] is the sub-list for extension type_name
-	75, // [75:75] is the sub-list for extension extendee
-	0,  // [0:75] is the sub-list for field type_name
+	4,  // 18: protobuf.Source.niks3:type_name -> protobuf.Niks3
+	5,  // 19: protobuf.Generation.source:type_name -> protobuf.Source
+	42, // 20: protobuf.Generation.selected_branch_is_testing:type_name -> google.protobuf.BoolValue
+	41, // 21: protobuf.Generation.eval_started_at:type_name -> google.protobuf.Timestamp
+	41, // 22: protobuf.Generation.eval_ended_at:type_name -> google.protobuf.Timestamp
+	41, // 23: protobuf.Generation.build_started_at:type_name -> google.protobuf.Timestamp
+	41, // 24: protobuf.Generation.build_ended_at:type_name -> google.protobuf.Timestamp
+	6,  // 25: protobuf.Deployment.generation:type_name -> protobuf.Generation
+	41, // 26: protobuf.Deployment.started_at:type_name -> google.protobuf.Timestamp
+	41, // 27: protobuf.Deployment.ended_at:type_name -> google.protobuf.Timestamp
+	42, // 28: protobuf.Deployment.restart_comin:type_name -> google.protobuf.BoolValue
+	41, // 29: protobuf.Deployment.created_at:type_name -> google.protobuf.Timestamp
+	39, // 30: protobuf.Deployment.current_inhibitors:type_name -> protobuf.Deployment.CurrentInhibitorsEntry
+	40, // 31: protobuf.Deployment.new_inhibitors:type_name -> protobuf.Deployment.NewInhibitorsEntry
+	42, // 32: protobuf.State.need_to_reboot:type_name -> google.protobuf.BoolValue
+	42, // 33: protobuf.State.is_suspended:type_name -> google.protobuf.BoolValue
+	10, // 34: protobuf.State.builder:type_name -> protobuf.Builder
+	9,  // 35: protobuf.State.deployer:type_name -> protobuf.Deployer
+	12, // 36: protobuf.State.fetcher:type_name -> protobuf.Fetcher
+	20, // 37: protobuf.State.store:type_name -> protobuf.Store
+	11, // 38: protobuf.State.build_confirmer:type_name -> protobuf.Confirmer
+	11, // 39: protobuf.State.deploy_confirmer:type_name -> protobuf.Confirmer
+	42, // 40: protobuf.Deployer.is_deploying:type_name -> google.protobuf.BoolValue
+	7,  // 41: protobuf.Deployer.deployment:type_name -> protobuf.Deployment
+	6,  // 42: protobuf.Deployer.generation_to_deploy:type_name -> protobuf.Generation
+	42, // 43: protobuf.Deployer.is_suspended:type_name -> google.protobuf.BoolValue
+	42, // 44: protobuf.Builder.is_evaluating:type_name -> google.protobuf.BoolValue
+	42, // 45: protobuf.Builder.is_building:type_name -> google.protobuf.BoolValue
+	6,  // 46: protobuf.Builder.generation:type_name -> protobuf.Generation
+	42, // 47: protobuf.Builder.is_suspended:type_name -> google.protobuf.BoolValue
+	41, // 48: protobuf.Builder.build_retry_at:type_name -> google.protobuf.Timestamp
+	41, // 49: protobuf.Confirmer.autoconfirm_started_at:type_name -> google.protobuf.Timestamp
+	42, // 50: protobuf.Confirmer.autoconfirm_started:type_name -> google.protobuf.BoolValue
+	42, // 51: protobuf.Fetcher.is_fetching:type_name -> google.protobuf.BoolValue
+	18, // 52: protobuf.Fetcher.git_repository_status:type_name -> protobuf.GitRepositoryStatus
+	17, // 53: protobuf.Fetcher.niks3_status:type_name -> protobuf.Niks3Status
+	13, // 54: protobuf.Remote.main:type_name -> protobuf.Branch
+	13, // 55: protobuf.Remote.testing:type_name -> protobuf.Branch
+	41, // 56: protobuf.Remote.fetched_at:type_name -> google.protobuf.Timestamp
+	42, // 57: protobuf.Remote.fetched:type_name -> google.protobuf.BoolValue
+	16, // 58: protobuf.Niks3Remote.pininfo:type_name -> protobuf.PinInfo
+	41, // 59: protobuf.Niks3Remote.fetched_at:type_name -> google.protobuf.Timestamp
+	42, // 60: protobuf.Niks3Remote.fetched:type_name -> google.protobuf.BoolValue
+	41, // 61: protobuf.PinInfo.created_at:type_name -> google.protobuf.Timestamp
+	41, // 62: protobuf.PinInfo.updated_at:type_name -> google.protobuf.Timestamp
+	15, // 63: protobuf.Niks3Status.remotes:type_name -> protobuf.Niks3Remote
+	42, // 64: protobuf.GitRepositoryStatus.selected_branch_is_testing:type_name -> google.protobuf.BoolValue
+	42, // 65: protobuf.GitRepositoryStatus.selected_commit_signed:type_name -> google.protobuf.BoolValue
+	42, // 66: protobuf.GitRepositoryStatus.selected_commit_should_be_signed:type_name -> google.protobuf.BoolValue
+	14, // 67: protobuf.GitRepositoryStatus.remotes:type_name -> protobuf.Remote
+	7,  // 68: protobuf.Store.deployments:type_name -> protobuf.Deployment
+	6,  // 69: protobuf.Store.generations:type_name -> protobuf.Generation
+	19, // 70: protobuf.Store.deployer:type_name -> protobuf.DeployerState
+	6,  // 71: protobuf.Event.EvalStarted.generation:type_name -> protobuf.Generation
+	6,  // 72: protobuf.Event.EvalFinished.generation:type_name -> protobuf.Generation
+	6,  // 73: protobuf.Event.BuildStarted.generation:type_name -> protobuf.Generation
+	6,  // 74: protobuf.Event.BuildFinished.generation:type_name -> protobuf.Generation
+	7,  // 75: protobuf.Event.DeploymentStarted.deployment:type_name -> protobuf.Deployment
+	7,  // 76: protobuf.Event.DeploymentFinished.deployment:type_name -> protobuf.Deployment
+	7,  // 77: protobuf.Event.RebootRequired.deployment:type_name -> protobuf.Deployment
+	8,  // 78: protobuf.Event.ManagerState.state:type_name -> protobuf.State
+	18, // 79: protobuf.Event.Fetched.gitRepositoryStatus:type_name -> protobuf.GitRepositoryStatus
+	17, // 80: protobuf.Event.Fetched.niks3Status:type_name -> protobuf.Niks3Status
+	36, // 81: protobuf.Event.Log.open:type_name -> protobuf.Event.Log.Open
+	37, // 82: protobuf.Event.Log.close:type_name -> protobuf.Event.Log.Close
+	38, // 83: protobuf.Event.Log.line:type_name -> protobuf.Event.Log.Line
+	43, // 84: protobuf.Comin.GetState:input_type -> google.protobuf.Empty
+	43, // 85: protobuf.Comin.Fetch:input_type -> google.protobuf.Empty
+	43, // 86: protobuf.Comin.Suspend:input_type -> google.protobuf.Empty
+	43, // 87: protobuf.Comin.Resume:input_type -> google.protobuf.Empty
+	2,  // 88: protobuf.Comin.Confirm:input_type -> protobuf.ConfirmRequest
+	43, // 89: protobuf.Comin.Events:input_type -> google.protobuf.Empty
+	0,  // 90: protobuf.Comin.DeploymentLatestSubmit:input_type -> protobuf.Operation
+	8,  // 91: protobuf.Comin.GetState:output_type -> protobuf.State
+	43, // 92: protobuf.Comin.Fetch:output_type -> google.protobuf.Empty
+	43, // 93: protobuf.Comin.Suspend:output_type -> google.protobuf.Empty
+	43, // 94: protobuf.Comin.Resume:output_type -> google.protobuf.Empty
+	43, // 95: protobuf.Comin.Confirm:output_type -> google.protobuf.Empty
+	1,  // 96: protobuf.Comin.Events:output_type -> protobuf.Event
+	43, // 97: protobuf.Comin.DeploymentLatestSubmit:output_type -> google.protobuf.Empty
+	91, // [91:98] is the sub-list for method output_type
+	84, // [84:91] is the sub-list for method input_type
+	84, // [84:84] is the sub-list for extension type_name
+	84, // [84:84] is the sub-list for extension extendee
+	0,  // [0:84] is the sub-list for field type_name
 }
 
 func init() { file_pkg_protobuf_services_proto_init() }
@@ -3344,16 +3690,19 @@ func file_pkg_protobuf_services_proto_init() {
 		(*Event_Fetched_)(nil),
 		(*Event_Log_)(nil),
 	}
-	file_pkg_protobuf_services_proto_msgTypes[4].OneofWrappers = []any{
+	file_pkg_protobuf_services_proto_msgTypes[5].OneofWrappers = []any{
 		(*Source_Git)(nil),
+		(*Source_Niks3)(nil),
 	}
-	file_pkg_protobuf_services_proto_msgTypes[11].OneofWrappers = []any{
+	file_pkg_protobuf_services_proto_msgTypes[12].OneofWrappers = []any{
 		(*Fetcher_GitRepositoryStatus)(nil),
+		(*Fetcher_Niks3Status)(nil),
 	}
-	file_pkg_protobuf_services_proto_msgTypes[30].OneofWrappers = []any{
+	file_pkg_protobuf_services_proto_msgTypes[34].OneofWrappers = []any{
 		(*Event_Fetched_GitRepositoryStatus)(nil),
+		(*Event_Fetched_Niks3Status)(nil),
 	}
-	file_pkg_protobuf_services_proto_msgTypes[31].OneofWrappers = []any{
+	file_pkg_protobuf_services_proto_msgTypes[35].OneofWrappers = []any{
 		(*Event_Log_Open_)(nil),
 		(*Event_Log_Close_)(nil),
 		(*Event_Log_Line_)(nil),
@@ -3364,7 +3713,7 @@ func file_pkg_protobuf_services_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_pkg_protobuf_services_proto_rawDesc), len(file_pkg_protobuf_services_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   37,
+			NumMessages:   41,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

@@ -112,7 +112,30 @@ func StringToBuildStatus(statusStr string) BuildStatus {
 	}
 }
 
-func (s *Store) NewGeneration(hostname, repositoryDir, systemAttr string, rs *protobuf.GitRepositoryStatus, buildAttemptsLimit int) (g protobuf.Generation) {
+func (s *Store) NewGenerationFromNiks3(hostname string, pin *protobuf.PinInfo, buildAttemptsLimit int) (g protobuf.Generation) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	g = protobuf.Generation{
+		Uuid: uuid.New().String(),
+		Source: &protobuf.Source{
+			Source: &protobuf.Source_Niks3{
+				Niks3: &protobuf.Niks3{
+					Hostname:   hostname,
+					RemoteName: pin.Name,
+					StorePath:  pin.StorePath,
+				},
+			},
+		},
+		EvalStatus:         EvalInit.String(),
+		BuildStatus:        BuildInit.String(),
+		AttemptNumber:      0,
+		BuildAttemptsLimit: int32(buildAttemptsLimit),
+	}
+	s.persisted.Generations = append(s.persisted.Generations, &g)
+	return
+}
+
+func (s *Store) NewGenerationFromGit(hostname, repositoryDir, systemAttr string, rs *protobuf.GitRepositoryStatus, buildAttemptsLimit int) (g protobuf.Generation) {
 	// Find the selected remote URL
 	selectedRemoteUrl := ""
 	for _, remote := range rs.Remotes {
@@ -123,7 +146,7 @@ func (s *Store) NewGeneration(hostname, repositoryDir, systemAttr string, rs *pr
 	}
 
 	g = protobuf.Generation{
-		Uuid:   uuid.New().String(),
+		Uuid: uuid.New().String(),
 		Source: &protobuf.Source{
 			Source: &protobuf.Source_Git{
 				Git: &protobuf.Git{
@@ -159,6 +182,9 @@ func GenerationShow(g *protobuf.Generation) {
 		fmt.Printf("%sCommit ID %s from %s/%s\n", padding, git.SelectedCommitId, git.SelectedRemoteName, git.SelectedBranchName)
 		fmt.Printf("%sCommit message: %s\n", padding, strings.Trim(git.SelectedCommitMsg, "\n"))
 	}
+	if pin := g.GetSource().GetNiks3(); pin != nil {
+		fmt.Printf("%sPin %s from %s\n", padding, pin.StorePath, pin.RemoteName)
+	}
 
 	if g.EvalStatus == EvalInit.String() {
 		fmt.Printf("%sNo evaluation started\n", padding)
@@ -171,7 +197,9 @@ func GenerationShow(g *protobuf.Generation) {
 	switch g.EvalStatus {
 	case Evaluated.String():
 		fmt.Printf("%sEvaluation succeeded %s\n", padding, humanize.Time(g.EvalEndedAt.AsTime()))
-		fmt.Printf("%s  DrvPath: %s\n", padding, g.DrvPath)
+		if g.DrvPath != "" {
+			fmt.Printf("%s  DrvPath: %s\n", padding, g.DrvPath)
+		}
 	case EvalFailed.String():
 		fmt.Printf("%sEvaluation failed %s\n", padding, humanize.Time(g.EvalEndedAt.AsTime()))
 	case EvalCanceled.String():

@@ -66,10 +66,10 @@ func gitMessage(g *pb.Generation) string {
 }
 
 func cominHostname(g *pb.Generation) string {
-	if g.Source != nil && g.Source.GetGit() != nil {
-		return g.Source.GetGit().Hostname
+	if niks3 := g.GetSource().GetNiks3(); niks3 != nil {
+		return niks3.Hostname
 	}
-	return ""
+	return g.GetSource().GetGit().GetHostname()
 }
 
 func cominGeneration(g *pb.Generation) string {
