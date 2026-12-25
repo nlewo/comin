@@ -9,6 +9,7 @@ import (
 	"github.com/dustin/go-humanize"
 	"github.com/nlewo/comin/internal/store"
 	"github.com/nlewo/comin/pkg/protobuf"
+	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
 var (
@@ -20,14 +21,6 @@ var (
 	activeStyle  = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("6"))
 	dimStyle     = lipgloss.NewStyle().Foreground(lipgloss.Color("8"))
 )
-
-// getGitFromGeneration is a helper function to safely extract Git source from a Generation
-func getGitFromGeneration(g *protobuf.Generation) *protobuf.Git {
-	if git := g.GetSource().GetGit(); git != nil {
-		return git
-	}
-	return &protobuf.Git{}
-}
 
 func formatTime(t time.Time) string {
 	if time.Since(t) < 10*time.Second {
@@ -56,6 +49,40 @@ func boolToString(v bool) string {
 type FetcherModel struct {
 	IsFetching          bool
 	GitRepositoryStatus *protobuf.GitRepositoryStatus
+	Niks3Status         *protobuf.Niks3Status
+}
+
+func writeRemote(b *strings.Builder, name, url, errorMsg string, fetchedAt *timestamppb.Timestamp) {
+	fetched := ""
+	if fetchedAt != nil {
+		fetched = dimStyle.Render(" fetched " + formatTime(fetchedAt.AsTime()))
+	}
+	b.WriteString("  " + labelStyle.Render("Remote:    ") + name + fetched + "\n")
+	b.WriteString("    " + labelStyle.Render("URL:     ") + url + "\n")
+	if errorMsg != "" {
+		b.WriteString("    " + labelStyle.Render("Error:   ") + errorMsg + "\n")
+	}
+}
+
+// writeSource renders what a generation has been created from. The
+// labels are padded to labelWidth.
+func writeSource(b *strings.Builder, g *protobuf.Generation, labelWidth int) {
+	write := func(label, value string) {
+		b.WriteString("  " + labelStyle.Render(fmt.Sprintf("%-*s", labelWidth, label)) + value + "\n")
+	}
+	if niks3 := g.GetSource().GetNiks3(); niks3 != nil {
+		write("Pin:", fmt.Sprintf("%s from %s", niks3.StorePath, g.Origin()))
+		return
+	}
+	git := g.GetSource().GetGit()
+	commitID := git.GetSelectedCommitId()
+	if len(commitID) > 8 {
+		commitID = commitID[:8]
+	}
+	write("Commit:", fmt.Sprintf("%s from %s", commitID, g.Origin()))
+	if msg := commitMsgSummary(git.GetSelectedCommitMsg()); msg != "" {
+		write("Message:", msg)
+	}
 }
 
 func (fm FetcherModel) View() string {
@@ -69,19 +96,14 @@ func (fm FetcherModel) View() string {
 	}
 	b.WriteString(sectionStyle.Render("Fetcher") + "      " + status + "\n")
 
-	if fm.GitRepositoryStatus == nil {
-		return b.String()
+	for _, r := range fm.Niks3Status.GetRemotes() {
+		writeRemote(&b, r.Name, r.Url, r.FetchErrorMsg, r.FetchedAt)
+		if r.Pininfo != nil {
+			b.WriteString("    " + labelStyle.Render("Pin:     ") + r.Pininfo.StorePath + "\n")
+		}
 	}
-	for _, r := range fm.GitRepositoryStatus.Remotes {
-		fetchedAt := ""
-		if r.FetchedAt != nil {
-			fetchedAt = dimStyle.Render(" fetched " + formatTime(r.FetchedAt.AsTime()))
-		}
-		b.WriteString("  " + labelStyle.Render("Remote:    ") + r.Name + fetchedAt + "\n")
-		b.WriteString("    " + labelStyle.Render("URL:     ") + r.Url + "\n")
-		if r.FetchErrorMsg != "" {
-			b.WriteString("    " + labelStyle.Render("Error:   ") + r.FetchErrorMsg + "\n")
-		}
+	for _, r := range fm.GitRepositoryStatus.GetRemotes() {
+		writeRemote(&b, r.Name, r.Url, r.FetchErrorMsg, r.FetchedAt)
 		if r.Main != nil {
 			commitID := r.Main.CommitId
 			if len(commitID) > 8 {
@@ -142,16 +164,7 @@ func (bm BuilderModel) View() string {
 
 	if bm.Generation != nil {
 		g := bm.Generation
-		git := getGitFromGeneration(g)
-		commitID := git.SelectedCommitId
-		if len(commitID) > 8 {
-			commitID = commitID[:8]
-		}
-		b.WriteString("  " + labelStyle.Render("Commit:  ") +
-			fmt.Sprintf("%s from %s/%s\n", commitID, git.SelectedRemoteName, git.SelectedBranchName))
-		if msg := commitMsgSummary(git.SelectedCommitMsg); msg != "" {
-			b.WriteString("  " + labelStyle.Render("Message: ") + msg + "\n")
-		}
+		writeSource(&b, g, 9)
 
 		switch g.EvalStatus {
 		case store.Evaluating.String():
@@ -225,17 +238,7 @@ func (dm DeployerModel) View() string {
 	if dm.Deployment != nil {
 		d := dm.Deployment
 		if d.Generation != nil {
-			g := d.Generation
-			git := getGitFromGeneration(g)
-			commitID := git.SelectedCommitId
-			if len(commitID) > 8 {
-				commitID = commitID[:8]
-			}
-			b.WriteString("  " + labelStyle.Render("Commit:    ") +
-				fmt.Sprintf("%s from %s/%s\n", commitID, git.SelectedRemoteName, git.SelectedBranchName))
-			if msg := commitMsgSummary(git.SelectedCommitMsg); msg != "" {
-				b.WriteString("  " + labelStyle.Render("Message:   ") + msg + "\n")
-			}
+			writeSource(&b, d.Generation, 11)
 		}
 		operation := d.Operation
 		b.WriteString("  " + labelStyle.Render("Operation: ") + operation + "\n")
@@ -320,6 +323,7 @@ func UpdateManager(manager *ManagerModel, event *protobuf.Event) {
 		if state.Fetcher != nil {
 			manager.Fetcher.IsFetching = state.Fetcher.IsFetching.GetValue()
 			manager.Fetcher.GitRepositoryStatus = state.Fetcher.GetGitRepositoryStatus()
+			manager.Fetcher.Niks3Status = state.Fetcher.GetNiks3Status()
 		}
 	case *protobuf.Event_EvalStartedType:
 		manager.Builder.IsEvaluating = true
@@ -342,6 +346,7 @@ func UpdateManager(manager *ManagerModel, event *protobuf.Event) {
 	case *protobuf.Event_Fetched_:
 		manager.Fetcher.IsFetching = false
 		manager.Fetcher.GitRepositoryStatus = e.Fetched.GetGitRepositoryStatus()
+		manager.Fetcher.Niks3Status = e.Fetched.GetNiks3Status()
 	case *protobuf.Event_Suspend_:
 		manager.IsSuspended = true
 		manager.Builder.IsSuspended = true
