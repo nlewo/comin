@@ -181,6 +181,14 @@ func (m Prometheus) SetDeploymentInfo(commitId, status string) {
 	m.deploymentInfo.With(prometheus.Labels{"commit_id": commitId, "status": status}).Set(1)
 }
 
+// SetNeedToReboot synchronizes the gauge with the actual manager state.
+// The RebootRequired event is only emitted when a reboot is required, so
+// resetting the gauge to its current value must not rely on events:
+// otherwise it would never go back to 0 after the reboot happened.
+func (m Prometheus) SetNeedToReboot(needToReboot bool) {
+	m.needToReboot.Set(boolToFloat64(needToReboot))
+}
+
 func boolToFloat64(b bool) float64 {
 	if b {
 		return 1
