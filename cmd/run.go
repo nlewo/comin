@@ -97,6 +97,9 @@ var runCmd = &cobra.Command{
 			mainCommitId = git.MainCommitId
 			lastDeployment = ld
 			metrics.SetDeploymentInfo(git.SelectedCommitId, ld.Status)
+			// Restore the failure state of the last deployment, otherwise
+			// the metric is lost when comin restarts.
+			metrics.SetLastDeploymentFailed(ld.Status == "failed")
 		}
 		repository, err := repository.New(gitConfig, mainCommitId, metrics)
 		if err != nil {

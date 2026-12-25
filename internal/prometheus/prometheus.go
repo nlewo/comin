@@ -189,6 +189,13 @@ func (m Prometheus) SetNeedToReboot(needToReboot bool) {
 	m.needToReboot.Set(boolToFloat64(needToReboot))
 }
 
+// SetLastDeploymentFailed restores the failure state of the last
+// deployment from the persisted store. Without this, the metric is lost
+// when comin restarts.
+func (m Prometheus) SetLastDeploymentFailed(failed bool) {
+	m.lastDeploymentFailed.Set(boolToFloat64(failed))
+}
+
 func boolToFloat64(b bool) float64 {
 	if b {
 		return 1
