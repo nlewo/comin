@@ -56,6 +56,7 @@ type Manager struct {
 	// Store the last fetched repository state to detect updates
 	lastFetchedCommitId        string
 	lastFetchedBranchIsTesting *wrapperspb.BoolValue
+	lastFetchedPin             *protobuf.PinInfo
 
 	broker       *broker.Broker
 	brokerEvents chan *protobuf.Event
@@ -168,27 +169,50 @@ func (m *Manager) FetchAndBuild(ctx context.Context) {
 		for {
 			select {
 			case e := <-m.brokerEvents:
+				var eval bool
+				var generation protobuf.Generation
 				if fetched := e.GetFetched(); fetched != nil {
-					rs := fetched.GetGitRepositoryStatus()
-					// Check if the repository has been updated by comparing with last fetched state
-					updated := m.lastFetchedCommitId != rs.SelectedCommitId ||
-						(m.lastFetchedBranchIsTesting != nil && rs.SelectedBranchIsTesting != nil &&
-							m.lastFetchedBranchIsTesting.GetValue() != rs.SelectedBranchIsTesting.GetValue())
-					if !updated {
-						continue
+					switch t := fetched.Type.(type) {
+					case *protobuf.Event_Fetched_GitRepositoryStatus:
+						rs := t.GitRepositoryStatus
+						// Check if the repository has been updated by comparing with last fetched state
+						updated := m.lastFetchedCommitId != rs.SelectedCommitId ||
+							(m.lastFetchedBranchIsTesting != nil && rs.SelectedBranchIsTesting != nil &&
+								m.lastFetchedBranchIsTesting.GetValue() != rs.SelectedBranchIsTesting.GetValue())
+						if !updated {
+							continue
+						}
+						// Update the stored state for next comparison
+						m.lastFetchedCommitId = rs.SelectedCommitId
+						m.lastFetchedBranchIsTesting = rs.SelectedBranchIsTesting
+						if fetched.Verified {
+							logrus.Infof("manager: a generation is evaluating for commit %s", rs.SelectedCommitId)
+							generation = m.storage.NewGenerationFromGit(m.Builder.GetHostname(), m.Builder.GetRepositoryDir(), m.Builder.GetSystemAttr(), rs, m.Builder.GetBuildAttemptsLimit())
+							eval = true
+						} else {
+							logrus.Infof("manager: the commit %s is not evaluated because it is not signed", rs.SelectedCommitId)
+						}
+					case *protobuf.Event_Fetched_Niks3Status:
+						// As for git, the pin is compared with the last fetched
+						// one so that a lost event is caught by the next fetch
+						// Only one niks3 remote can be configured
+						var pin *protobuf.PinInfo
+						if remotes := t.Niks3Status.GetRemotes(); len(remotes) > 0 {
+							pin = remotes[0].GetPininfo()
+						}
+						if pin == nil || (pin.Name == m.lastFetchedPin.GetName() && pin.StorePath == m.lastFetchedPin.GetStorePath()) {
+							continue
+						}
+						m.lastFetchedPin = pin
+						logrus.Infof("manager: a generation is evaluating for the niks3 pin %s (%s)", pin.Name, pin.StorePath)
+						generation = m.storage.NewGenerationFromNiks3(m.Builder.GetHostname(), pin, m.Builder.GetBuildAttemptsLimit())
+						eval = true
 					}
-					// Update the stored state for next comparison
-					m.lastFetchedCommitId = rs.SelectedCommitId
-					m.lastFetchedBranchIsTesting = rs.SelectedBranchIsTesting
-					if fetched.Verified {
-						logrus.Infof("manager: a generation is evaluating for commit %s", rs.SelectedCommitId)
-						generation := m.storage.NewGenerationFromGit(m.Builder.GetHostname(), m.Builder.GetRepositoryDir(), m.Builder.GetSystemAttr(), rs, m.Builder.GetBuildAttemptsLimit())
+					if eval {
 						err := m.Builder.Eval(ctx, &generation)
 						if err != nil {
 							logrus.Error(err)
 						}
-					} else {
-						logrus.Infof("manager: the commit %s is not evaluated because it is not signed", rs.SelectedCommitId)
 					}
 				}
 			case generationUUID := <-m.Builder.EvaluationDone:
@@ -216,9 +240,8 @@ func (m *Manager) FetchAndBuild(ctx context.Context) {
 					continue
 				}
 				if generation.BuildErr == "" {
-					git := generation.Source.GetGit()
-					logrus.Infof("manager: a generation is available for deployment with commit %s", git.SelectedCommitId)
-					operation := m.getOperationFromConfigurationOperations(git.SelectedRemoteName, git.SelectedBranchName)
+					logrus.Infof("manager: a generation is available for deployment from %s", describeSource(&generation))
+					operation := m.getOperation(&generation)
 					if !m.deployer.IsAlreadyDeployed(&generation, operation) {
 						m.DeployConfirmer.Submit(generationUUID)
 					}
@@ -231,13 +254,33 @@ func (m *Manager) FetchAndBuild(ctx context.Context) {
 					logrus.Error(err)
 					continue
 				}
-				git := generation.Source.GetGit()
-				operation := m.getOperationFromConfigurationOperations(git.SelectedRemoteName, git.SelectedBranchName)
+				operation := m.getOperation(&generation)
 				reason := fmt.Sprintf("The generation %s needs to be deployed", generationUUID)
 				m.deployer.Submit(&generation, operation, false, reason)
 			}
 		}
 	}()
+}
+
+func describeSource(g *protobuf.Generation) string {
+	if pin := g.GetSource().GetNiks3(); pin != nil {
+		return fmt.Sprintf("the niks3 pin %s (%s)", pin.RemoteName, pin.StorePath)
+	}
+	if git := g.GetSource().GetGit(); git != nil {
+		return fmt.Sprintf("the commit %s", git.SelectedCommitId)
+	}
+	return "an unknown source"
+}
+
+// getOperation returns the configured operation for the remote (and
+// branch, for git) a generation comes from. niks3 remotes are stored in
+// ConfigurationOperations with an empty branch name.
+func (m *Manager) getOperation(g *protobuf.Generation) string {
+	if pin := g.GetSource().GetNiks3(); pin != nil {
+		return m.getOperationFromConfigurationOperations(pin.RemoteName, "")
+	}
+	git := g.GetSource().GetGit()
+	return m.getOperationFromConfigurationOperations(git.GetSelectedRemoteName(), git.GetSelectedBranchName())
 }
 
 // ConfigurationOperations is a map describing the operation associated
