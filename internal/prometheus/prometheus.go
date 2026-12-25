@@ -28,6 +28,9 @@ type Prometheus struct {
 	lastEvalFailed       prometheus.Gauge
 	lastBuildFailed      prometheus.Gauge
 	lastDeploymentFailed prometheus.Gauge
+
+	deploymentTimestamp *prometheus.GaugeVec
+	buildTimestamp      *prometheus.GaugeVec
 }
 
 func New() Prometheus {
@@ -69,6 +72,14 @@ func New() Prometheus {
 		Name: "comin_last_deployment_failed",
 		Help: "Whether the last deployment failed (1) or not (0).",
 	})
+	deploymentTimestamp := prometheus.NewGaugeVec(prometheus.GaugeOpts{
+		Name: "comin_last_deployment_timestamp",
+		Help: "Unix timestamp (seconds) of the end of the last deployment.",
+	}, []string{"commit_id", "commit_msg", "status"})
+	buildTimestamp := prometheus.NewGaugeVec(prometheus.GaugeOpts{
+		Name: "comin_last_build_timestamp",
+		Help: "Unix timestamp (seconds) of the end of the last build.",
+	}, []string{"commit_id", "status"})
 	promReg.MustRegister(buildInfo)
 	promReg.MustRegister(deploymentInfo)
 	promReg.MustRegister(fetchCounter)
@@ -78,6 +89,8 @@ func New() Prometheus {
 	promReg.MustRegister(lastEvalFailed)
 	promReg.MustRegister(lastBuildFailed)
 	promReg.MustRegister(lastDeploymentFailed)
+	promReg.MustRegister(deploymentTimestamp)
+	promReg.MustRegister(buildTimestamp)
 	return Prometheus{
 		promRegistry:         promReg,
 		buildInfo:            buildInfo,
@@ -89,6 +102,8 @@ func New() Prometheus {
 		lastEvalFailed:       lastEvalFailed,
 		lastBuildFailed:      lastBuildFailed,
 		lastDeploymentFailed: lastDeploymentFailed,
+		deploymentTimestamp:  deploymentTimestamp,
+		buildTimestamp:       buildTimestamp,
 	}
 }
 
@@ -125,12 +140,20 @@ func Subscribe(broker *brokerPkg.Broker, metrics *Prometheus) {
 				metrics.lastBuildFailed.Set(boolToFloat64(
 					m.GetBuildFinishedType().GetGeneration().GetBuildStatus() == "failed",
 				))
+				g := m.GetBuildFinishedType().GetGeneration()
+				git := getGitFromGeneration(g)
+				if ts := g.GetBuildEndedAt(); ts != nil {
+					metrics.SetBuildTimestamp(git.GetSelectedCommitId(), g.GetBuildStatus(), ts.AsTime().Unix())
+				}
 
 			case m.GetDeploymentFinishedType() != nil:
 				d := m.GetDeploymentFinishedType().GetDeployment()
 				metrics.lastDeploymentFailed.Set(boolToFloat64(d.GetStatus() == "failed"))
 				git := getGitFromGeneration(d.GetGeneration())
 				metrics.SetDeploymentInfo(git.GetSelectedCommitId(), d.GetStatus())
+				if ts := d.GetEndedAt(); ts != nil {
+					metrics.SetDeploymentTimestamp(git.GetSelectedCommitId(), git.GetSelectedCommitMsg(), d.GetStatus(), ts.AsTime().Unix())
+				}
 
 			case m.GetSuspend() != nil:
 				metrics.isSuspended.Set(boolToFloat64(true))
@@ -194,6 +217,16 @@ func (m Prometheus) SetNeedToReboot(needToReboot bool) {
 // when comin restarts.
 func (m Prometheus) SetLastDeploymentFailed(failed bool) {
 	m.lastDeploymentFailed.Set(boolToFloat64(failed))
+}
+
+func (m Prometheus) SetDeploymentTimestamp(commitId, commitMsg, status string, timestamp int64) {
+	m.deploymentTimestamp.Reset()
+	m.deploymentTimestamp.With(prometheus.Labels{"commit_id": commitId, "commit_msg": commitMsg, "status": status}).Set(float64(timestamp))
+}
+
+func (m Prometheus) SetBuildTimestamp(commitId, status string, timestamp int64) {
+	m.buildTimestamp.Reset()
+	m.buildTimestamp.With(prometheus.Labels{"commit_id": commitId, "status": status}).Set(float64(timestamp))
 }
 
 func boolToFloat64(b bool) float64 {

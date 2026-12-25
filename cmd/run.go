@@ -100,6 +100,16 @@ var runCmd = &cobra.Command{
 			// Restore the failure state of the last deployment, otherwise
 			// the metric is lost when comin restarts.
 			metrics.SetLastDeploymentFailed(ld.Status == "failed")
+			// Restore the timestamps of the last deployment and build,
+			// otherwise the metrics are lost when comin restarts.
+			if ts := ld.GetEndedAt(); ts != nil {
+				metrics.SetDeploymentTimestamp(git.SelectedCommitId, git.SelectedCommitMsg, ld.Status, ts.AsTime().Unix())
+			}
+			if g := ld.GetGeneration(); g != nil {
+				if ts := g.GetBuildEndedAt(); ts != nil {
+					metrics.SetBuildTimestamp(git.SelectedCommitId, g.GetBuildStatus(), ts.AsTime().Unix())
+				}
+			}
 		}
 		repository, err := repository.New(gitConfig, mainCommitId, metrics)
 		if err != nil {
