@@ -31,6 +31,7 @@ type Prometheus struct {
 
 	deploymentTimestamp *prometheus.GaugeVec
 	buildTimestamp      *prometheus.GaugeVec
+	lastFetchTimestamp  *prometheus.GaugeVec
 }
 
 func New() Prometheus {
@@ -80,6 +81,10 @@ func New() Prometheus {
 		Name: "comin_last_build_timestamp",
 		Help: "Unix timestamp (seconds) of the end of the last build.",
 	}, []string{"commit_id", "status"})
+	lastFetchTimestamp := prometheus.NewGaugeVec(prometheus.GaugeOpts{
+		Name: "comin_last_fetch_timestamp",
+		Help: "Unix timestamp (seconds) of the last successful fetch per remote.",
+	}, []string{"remote_name"})
 	promReg.MustRegister(buildInfo)
 	promReg.MustRegister(deploymentInfo)
 	promReg.MustRegister(fetchCounter)
@@ -91,6 +96,7 @@ func New() Prometheus {
 	promReg.MustRegister(lastDeploymentFailed)
 	promReg.MustRegister(deploymentTimestamp)
 	promReg.MustRegister(buildTimestamp)
+	promReg.MustRegister(lastFetchTimestamp)
 	return Prometheus{
 		promRegistry:         promReg,
 		buildInfo:            buildInfo,
@@ -104,6 +110,7 @@ func New() Prometheus {
 		lastDeploymentFailed: lastDeploymentFailed,
 		deploymentTimestamp:  deploymentTimestamp,
 		buildTimestamp:       buildTimestamp,
+		lastFetchTimestamp:   lastFetchTimestamp,
 	}
 }
 
@@ -129,7 +136,7 @@ func Subscribe(broker *brokerPkg.Broker, metrics *Prometheus) {
 			m := <-c
 			switch {
 			case m.GetFetched() != nil:
-				updateFetched(m.GetFetched(), metrics)
+				updateFetched(m, metrics)
 
 			case m.GetEvalFinishedType() != nil:
 				metrics.lastEvalFailed.Set(boolToFloat64(
@@ -168,9 +175,9 @@ func Subscribe(broker *brokerPkg.Broker, metrics *Prometheus) {
 	})()
 }
 
-func updateFetched(fetched *protobuf.Event_Fetched, metrics *Prometheus) {
+func updateFetched(event *protobuf.Event, metrics *Prometheus) {
 	metrics.lastFetchFailed.Reset()
-	for _, repo := range fetched.GetGitRepositoryStatus().GetRemotes() {
+	for _, repo := range event.GetFetched().GetGitRepositoryStatus().GetRemotes() {
 		status := "failed"
 		success := repo.GetFetched().GetValue()
 		if success {
@@ -179,6 +186,11 @@ func updateFetched(fetched *protobuf.Event_Fetched, metrics *Prometheus) {
 
 		metrics.IncFetchCounter(repo.GetName(), status)
 		metrics.lastFetchFailed.With(prometheus.Labels{"remote_name": repo.GetName()}).Set(boolToFloat64(!success))
+		if success {
+			if ts := event.GetCreatedAt(); ts != nil {
+				metrics.SetLastFetchTimestamp(repo.GetName(), ts.AsTime().Unix())
+			}
+		}
 	}
 }
 
@@ -227,6 +239,10 @@ func (m Prometheus) SetDeploymentTimestamp(commitId, commitMsg, status string, t
 func (m Prometheus) SetBuildTimestamp(commitId, status string, timestamp int64) {
 	m.buildTimestamp.Reset()
 	m.buildTimestamp.With(prometheus.Labels{"commit_id": commitId, "status": status}).Set(float64(timestamp))
+}
+
+func (m Prometheus) SetLastFetchTimestamp(remoteName string, timestamp int64) {
+	m.lastFetchTimestamp.With(prometheus.Labels{"remote_name": remoteName}).Set(float64(timestamp))
 }
 
 func boolToFloat64(b bool) float64 {
