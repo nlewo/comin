@@ -193,12 +193,8 @@ func TestBuilderPreemption(t *testing.T) {
 		assert.Equal(c, "commit-1", g.Source.GetGit().SelectedCommitId)
 	}, 2*time.Second, 100*time.Millisecond)
 
-	// Wait for the first evaluation to finish to avoid GC removing generation2
-	eMock.evalDone <- struct{}{}
-	<-b.EvaluationDone
-
 	generation2 := s.NewGeneration("", "", "", &protobuf.GitRepositoryStatus{SelectedCommitId: "commit-2"}, 0)
-	_ = b.Eval(t.Context(), &generation2)
+	assert.Nil(t, b.Eval(t.Context(), &generation2))
 	assert.True(t, b.isEvaluating.Load())
 	assert.EventuallyWithT(t, func(c *assert.CollectT) {
 		g, _ := b.store.GenerationGet(b.GenerationUuid)
@@ -301,7 +297,7 @@ func TestBuilderPreemptedBuildIsCanceledNotFailed(t *testing.T) {
 
 	// A newer commit lands while commit-1 is still building.
 	generation2 := s.NewGeneration("", "", "", &protobuf.GitRepositoryStatus{SelectedCommitId: "commit-2"}, 0)
-	_ = b.Eval(ctx, &generation2)
+	assert.Nil(t, b.Eval(ctx, &generation2))
 
 	assert.EventuallyWithT(t, func(c *assert.CollectT) {
 		g, err := b.store.GenerationGet(gUUID)
