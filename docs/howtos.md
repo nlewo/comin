@@ -36,7 +36,7 @@ Example of a configuration with a local repository:
 ```nix
 services.comin = {
   enable = true;
-  remotes = [
+  fetcher.git.remotes = [
     {
       name = "local";
       url = "/your/local/infra/repository";
@@ -64,15 +64,15 @@ configuration to the new machine.
 
 ## Check Git commit signatures
 
-The option `services.comin.gpgPublicKeyPaths` allows to declare a list
-of GPG public keys. If `services.comin.gpgPublicKeyPaths != []` or
-`services.comin.sshAllowedSignersPath` is set, comin only evaluates commits
+The option `services.comin.fetcher.git.gpgPublicKeyPaths` allows to declare a list
+of GPG public keys. If `services.comin.fetcher.git.gpgPublicKeyPaths != []` or
+`services.comin.fetcher.git.sshAllowedSignersPath` is set, comin only evaluates commits
 signed by a configured commit-signing trust source. Note only the last commit
 needs to be signed.
 
 The file containing a GPG public key has to be created with `gpg --armor  --export alice@cyb.org`.
 
-The option `services.comin.sshAllowedSignersPath` can also be used to verify
+The option `services.comin.fetcher.git.sshAllowedSignersPath` can also be used to verify
 SSH-signed commits with an OpenSSH allowed signers file. For example:
 
 ```text
@@ -99,8 +99,8 @@ use Nix flake. Here is a configuration example:
 
 ```nix
 services.comin = {
-  repositoryType = "nix";
-  systemAttr = "your.nixos.configuration.attribute";
+  fetcher.git.repositoryType = "nix";
+  fetcher.git.systemAttr = "your.nixos.configuration.attribute";
   ...
   ...
 }

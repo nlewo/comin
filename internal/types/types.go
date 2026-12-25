@@ -28,6 +28,7 @@ type GitConfig struct {
 	GpgPublicKeyPaths     []string
 	SshAllowedSignersPath string
 	Submodules            bool
+	SystemAttr            string
 }
 
 type Auth struct {
@@ -74,21 +75,28 @@ type Retention struct {
 	DeploymentCapacity           int `yaml:"deployment_capacity"`
 }
 
+type GitFetcher struct {
+	RepositoryType        string   `yaml:"repository_type"`
+	RepositorySubdir      string   `yaml:"repository_subdir"`
+	Submodules            bool     `yaml:"submodules"`
+	SystemAttr            string   `yaml:"system_attr"`
+	Remotes               []Remote `yaml:"remotes"`
+	GpgPublicKeyPaths     []string `yaml:"gpg_public_key_paths"`
+	SshAllowedSignersPath string   `yaml:"ssh_allowed_signers_path"`
+}
+
+type Fetcher struct {
+	Type string     `yaml:"type"`
+	Git  GitFetcher `yaml:"git"`
+}
+
 type Configuration struct {
 	Hostname      string `yaml:"hostname"`
 	StateDir      string `yaml:"state_dir"`
 	StateFilepath string `yaml:"state_filepath"`
-	// RepositoryType describes type of the repository. It can currently only be "flake"
-	RepositoryType        string     `yaml:"repository_type"`
-	RepositorySubdir      string     `yaml:"repository_subdir"`
-	Submodules            bool       `yaml:"submodules"`
-	SystemAttr            string     `yaml:"system_attr"`
-	Remotes               []Remote   `yaml:"remotes"`
 	ApiServer             HttpServer `yaml:"api_server"`
 	Grpc                  Grpc       `yaml:"grpc"`
 	Exporter              HttpServer `yaml:"exporter"`
-	GpgPublicKeyPaths     []string   `yaml:"gpg_public_key_paths"`
-	SshAllowedSignersPath string     `yaml:"ssh_allowed_signers_path"`
 	PostDeploymentCommand string     `yaml:"post_deployment_command"`
 	PostBuildCommand      string     `yaml:"post_build_command"`
 	BuildConfirmer        Confirmer  `yaml:"build_confirmer"`
@@ -98,4 +106,5 @@ type Configuration struct {
 	BuildTimeout          int        `yaml:"build_timeout"`
 	BuildAttemptsLimit    int        `yaml:"build_attempts_limit"`
 	BuildRetryTimer       int        `yaml:"build_retry_timer"`
+	Fetcher               Fetcher    `yaml:"fetcher"`
 }

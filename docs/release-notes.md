@@ -13,6 +13,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   nixpkgs.overlays = [ comin.overlays.default ];
   ```
 
+### Changed
+
+- The Git options have been moved to `services.comin.fetcher.git` ([#261](https://github.com/nlewo/comin/pull/261)). The previous names are still supported but emit a warning:
+  - `remotes`, `repositoryType`, `systemAttr`, `submodules`, `gpgPublicKeyPaths` and `sshAllowedSignersPath` are now in `fetcher.git`
+  - `repositorySubdir` and `flakeSubdirectory` are now `fetcher.git.repositorySubdir`
+
 ## [v0.15.0] - 2026-12-15
 
 ### Added

@@ -9,7 +9,7 @@ NixOS configuration associated to the machine.
 - :snowflake: Git push to deploy NixOS configurations (or [nix-darwin](./docs/howtos.md#how-to-deploy-a-nix-darwin-configuration))
 - :handshake: Support flake and [non-flake](./docs/howtos.md#how-to-use-comin-without-nix-flake) repositories
 - :construction: Support testing branches to [try changes](./docs/howtos.md#how-to-test-a-nixos-configuration-change)
-- :rocket: Poll [multiple Git remotes](./docs/generated-module-options.md#servicescominremotes) to avoid SPOF
+- :rocket: Poll [multiple Git remotes](./docs/generated-module-options.md#servicescominfetchergitremotes) to avoid SPOF
 - :postbox: Support [machines migrations](./docs/howtos.md#how-to-migrate-a-configuration-from-a-machine-to-another-one)
 - :fast_forward: Fast iterations with [local remotes](./docs/howtos.md#iterate-faster-with-local-repository)
 - :satellite: Observable via [Prometheus metrics](./docs/generated-module-options.md#servicescominexporter)
@@ -42,7 +42,7 @@ import "${inputs.nixpkgs}/nixos" {
 
     services.comin = {
       enable = true;
-      remotes = [{
+      fetcher.git.remotes = [{
         name = "origin";
         url = "https://gitlab.com/your/infra.git";
         branches.main.name = "main";
@@ -77,7 +77,7 @@ This is a basic `flake.nix` example (requires `experimental-features = flakes`):
           ({
             services.comin = {
               enable = true;
-              remotes = [{
+              fetcher.git.remotes = [{
                 name = "origin";
                 url = "https://gitlab.com/your/infra.git";
                 branches.main.name = "main";

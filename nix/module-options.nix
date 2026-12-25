@@ -4,57 +4,16 @@
   lib,
   ...
 }:
+with lib;
+with types;
 let
   cfg = config.services.comin;
-in
-{
-  imports = [
-    (lib.mkRenamedOptionModule
-      [ "services" "comin" "flakeSubdirectory" ]
-      [ "services" "comin" "repositorySubdir" ]
-    )
-    (lib.mkIf cfg.enable {
-      assertions = [
-        {
-          assertion = cfg.hostname != null && cfg.hostname != "";
-          message = "You must set `networking.hostName` or `services.comin.hostname` explicitly in your NixOS configuration.";
-        }
-        {
-          assertion = cfg.repositoryType == "nix" || cfg.repositoryType == "flake" && cfg.systemAttr == null;
-          message = "When the `services.comin.repositoryType` is `flake`, the configuration attribute `services.comin.systemAttr` must not be set.";
-        }
-        {
-          assertion = cfg.repositoryType == "flake" || cfg.repositoryType == "nix" && cfg.systemAttr != null;
-          message = "When the `services.comin.repositoryType` is `nix`, the the configuration attribute `services.comin.systemAttr` must be set.";
-        }
-      ];
-    })
-  ];
-  options =
+
+  fetcherGitOptions =
     with lib;
     with types;
-    {
-      services.comin = {
-        enable = mkOption {
-          type = types.bool;
-          default = false;
-          description = ''
-            Whether to run the comin service.
-          '';
-        };
-        package = lib.mkPackageOption pkgs "comin" { };
-        hostname = mkOption {
-          type = str;
-          default = config.networking.hostName;
-          defaultText = lib.literalExpression "config.networking.hostName";
-          description = ''
-            The name of the configuration to evaluate and deploy.
-            This value is used by comin to evaluate the flake output
-            nixosConfigurations."<hostname>" or darwinConfigurations."<hostname>".
-            Defaults to networking.hostName - you MUST set either this option
-            or networking.hostName in your configuration.
-          '';
-        };
+    submodule {
+      options = {
         repositoryType = mkOption {
           type = enum [
             "flake"
@@ -90,96 +49,19 @@ in
             When enabled, this adds ?submodules=1 to the flake URL.
           '';
         };
-        evalTimeout = mkOption {
-          type = int;
-          default = 1800;
-          description = ''
-            Maximum duration in seconds for a Nix evaluation (flake/nix eval)
-            before comin cancels it.
-          '';
+        gpgPublicKeyPaths = mkOption {
+          description = "A list of GPG public key file paths. Each of this file should contains an armored GPG key.";
+          type = listOf str;
+          default = [ ];
         };
-        buildTimeout = mkOption {
-          type = int;
-          default = 1800;
-          description = ''
-            Maximum duration in seconds for a Nix build before comin cancels it.
-          '';
-        };
-        buildAttemptsLimit = mkOption {
-          type = int;
-          default = 0;
-          description = ''
-            Maximum number of build attempts before giving up. When set to 0,
-            comin will retry forever on build failures.
-          '';
-        };
-        buildRetryTimer = mkOption {
-          type = int;
-          default = 30;
-          description = ''
-            Duration in seconds between each build retry attempt.
-          '';
-        };
-        exporter = mkOption {
-          description = "Options for the Prometheus exporter.";
-          default = { };
-          type = submodule {
-            options = {
-              listen_address = mkOption {
-                type = str;
-                description = ''
-                  Address to listen on for the Prometheus exporter. Empty string will listen on all interfaces.
-                '';
-                default = "";
-              };
-              port = mkOption {
-                type = int;
-                description = ''
-                  Port to listen on for the Prometheus exporter.
-                '';
-                default = 4243;
-              };
-              openFirewall = mkOption {
-                type = types.bool;
-                default = false;
-                description = ''
-                  Open port in firewall for incoming connections to the Prometheus exporter.
-                '';
-              };
-            };
-          };
-        };
-        grpc = mkOption {
-          description = "Options for the gRPC server.";
-          default = { };
-          type = submodule {
-            options = {
-              unix_socket_path = mkOption {
-                type = str;
-                default = "/run/comin-grpc.sock";
-                description = ''
-                  Path to the Unix socket for gRPC communication.
-                '';
-              };
-              unix_socket_mode = mkOption {
-                type = str;
-                default = "0770";
-                description = ''
-                  File permissions for the Unix socket (in octal).
-                '';
-              };
-              unix_socket_group = mkOption {
-                type = str;
-                default = "users";
-                description = ''
-                  Group owner for the Unix socket. If empty, no group change is performed.
-                '';
-              };
-            };
-          };
+        sshAllowedSignersPath = mkOption {
+          description = "An OpenSSH allowed signers file path used to verify SSH-signed Git commits.";
+          type = nullOr str;
+          default = null;
         };
         remotes = mkOption {
           description = "Ordered list of repositories to pull.";
+          default = [ ];
           type = listOf (submodule {
             options = {
               name = mkOption {
@@ -321,6 +203,201 @@ in
             };
           });
         };
+      };
+    };
+in
+{
+  imports = [
+    (lib.mkRenamedOptionModule
+      [ "services" "comin" "flakeSubdirectory" ]
+      [ "services" "comin" "fetcher" "git" "repositorySubdir" ]
+    )
+    (lib.mkRenamedOptionModule
+      [ "services" "comin" "repositorySubdir" ]
+      [ "services" "comin" "fetcher" "git" "repositorySubdir" ]
+    )
+    (lib.mkRenamedOptionModule
+      [ "services" "comin" "repositoryType" ]
+      [ "services" "comin" "fetcher" "git" "repositoryType" ]
+    )
+    (lib.mkRenamedOptionModule
+      [ "services" "comin" "submodules" ]
+      [ "services" "comin" "fetcher" "git" "submodules" ]
+    )
+    (lib.mkRenamedOptionModule
+      [ "services" "comin" "systemAttr" ]
+      [ "services" "comin" "fetcher" "git" "systemAttr" ]
+    )
+    (lib.mkRenamedOptionModule
+      [ "services" "comin" "remotes" ]
+      [ "services" "comin" "fetcher" "git" "remotes" ]
+    )
+    (lib.mkRenamedOptionModule
+      [ "services" "comin" "gpgPublicKeyPaths" ]
+      [ "services" "comin" "fetcher" "git" "gpgPublicKeyPaths" ]
+    )
+    (lib.mkRenamedOptionModule
+      [ "services" "comin" "sshAllowedSignersPath" ]
+      [ "services" "comin" "fetcher" "git" "sshAllowedSignersPath" ]
+    )
+    (lib.mkIf cfg.enable {
+      assertions = [
+        {
+          assertion = cfg.hostname != null && cfg.hostname != "";
+          message = "You must set `networking.hostName` or `services.comin.hostname` explicitly in your NixOS configuration.";
+        }
+        {
+          assertion =
+            cfg.fetcher.git.repositoryType == "nix"
+            || cfg.fetcher.git.repositoryType == "flake" && cfg.fetcher.git.systemAttr == null;
+          message = "When the `services.comin.fetcher.git.repositoryType` is `flake`, the configuration attribute `services.comin.fetcher.git.systemAttr` must not be set.";
+        }
+        {
+          assertion =
+            cfg.fetcher.git.repositoryType == "flake"
+            || cfg.fetcher.git.repositoryType == "nix" && cfg.fetcher.git.systemAttr != null;
+          message = "When the `services.comin.fetcher.git.repositoryType` is `nix`, the configuration attribute `services.comin.fetcher.git.systemAttr` must be set.";
+        }
+      ];
+    })
+  ];
+  options =
+    with lib;
+    with types;
+    {
+      services.comin = {
+        enable = mkOption {
+          type = types.bool;
+          default = false;
+          description = ''
+            Whether to run the comin service.
+          '';
+        };
+        package = lib.mkPackageOption pkgs "comin" { };
+        hostname = mkOption {
+          type = str;
+          default = config.networking.hostName;
+          defaultText = lib.literalExpression "config.networking.hostName";
+          description = ''
+            The name of the configuration to evaluate and deploy.
+            This value is used by comin to evaluate the flake output
+            nixosConfigurations."<hostname>" or darwinConfigurations."<hostname>".
+            Defaults to networking.hostName - you MUST set either this option
+            or networking.hostName in your configuration.
+          '';
+        };
+        fetcher = mkOption {
+          description = "Options for the fetcher.";
+          default = { };
+          type = submodule {
+            options = {
+              type = mkOption {
+                type = enum [
+                  "git"
+                ];
+                default = "git";
+                description = ''
+                  The type of the fetcher.
+                '';
+              };
+              git = mkOption {
+                type = fetcherGitOptions;
+                default = { };
+                description = ''
+                  Configuration for the git fetcher.
+                '';
+              };
+            };
+          };
+        };
+        evalTimeout = mkOption {
+          type = int;
+          default = 1800;
+          description = ''
+            Maximum duration in seconds for a Nix evaluation (flake/nix eval)
+            before comin cancels it.
+          '';
+        };
+        buildTimeout = mkOption {
+          type = int;
+          default = 1800;
+          description = ''
+            Maximum duration in seconds for a Nix build before comin cancels it.
+          '';
+        };
+        buildAttemptsLimit = mkOption {
+          type = int;
+          default = 0;
+          description = ''
+            Maximum number of build attempts before giving up. When set to 0,
+            comin will retry forever on build failures.
+          '';
+        };
+        buildRetryTimer = mkOption {
+          type = int;
+          default = 30;
+          description = ''
+            Duration in seconds between each build retry attempt.
+          '';
+        };
+        exporter = mkOption {
+          description = "Options for the Prometheus exporter.";
+          default = { };
+          type = submodule {
+            options = {
+              listen_address = mkOption {
+                type = str;
+                description = ''
+                  Address to listen on for the Prometheus exporter. Empty string will listen on all interfaces.
+                '';
+                default = "";
+              };
+              port = mkOption {
+                type = int;
+                description = ''
+                  Port to listen on for the Prometheus exporter.
+                '';
+                default = 4243;
+              };
+              openFirewall = mkOption {
+                type = types.bool;
+                default = false;
+                description = ''
+                  Open port in firewall for incoming connections to the Prometheus exporter.
+                '';
+              };
+            };
+          };
+        };
+        grpc = mkOption {
+          description = "Options for the gRPC server.";
+          default = { };
+          type = submodule {
+            options = {
+              unix_socket_path = mkOption {
+                type = str;
+                default = "/run/comin-grpc.sock";
+                description = ''
+                  Path to the Unix socket for gRPC communication.
+                '';
+              };
+              unix_socket_mode = mkOption {
+                type = str;
+                default = "0770";
+                description = ''
+                  File permissions for the Unix socket (in octal).
+                '';
+              };
+              unix_socket_group = mkOption {
+                type = str;
+                default = "users";
+                description = ''
+                  Group owner for the Unix socket. If empty, no group change is performed.
+                '';
+              };
+            };
+          };
+        };
         debug = mkOption {
           type = types.bool;
           default = false;
@@ -342,16 +419,6 @@ in
             impacting both.
              Note it is only used by comin at evaluation.
           '';
-        };
-        gpgPublicKeyPaths = mkOption {
-          description = "A list of GPG public key file paths. Each of this file should contains an armored GPG key.";
-          type = listOf str;
-          default = [ ];
-        };
-        sshAllowedSignersPath = mkOption {
-          description = "An OpenSSH allowed signers file path used to verify SSH-signed Git commits.";
-          type = nullOr str;
-          default = null;
         };
         postDeploymentCommand = mkOption {
           description = ''

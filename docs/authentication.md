@@ -17,7 +17,7 @@ supported.
 ### Use your personal access token
 
 The file path containing this access token for a remote is provided
-with the attribute `comin.remotes.*.auth.access_token_path`.
+with the attribute `services.comin.fetcher.git.remotes.*.auth.access_token_path`.
 
 Comin reads this file before every fetch, so tokens can be rotated without
 restarting Comin. A missing, unreadable, or empty file causes the fetch to fail
@@ -31,7 +31,7 @@ generation and renewal must be handled separately from Comin.
 ```nix
 services.comin = {
   enable = true;
-  remotes = [
+  fetcher.git.remotes = [
     {
       name = "origin";
       url = "https://gitlab.com/your/private-infra.git";

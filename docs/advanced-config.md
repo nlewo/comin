@@ -5,7 +5,7 @@ services.comin = {
   enable = true;
   evalTimeout = 600; # 10 minutes
   buildTimeout = 7200; # 2 hours
-  remotes = [
+  fetcher.git.remotes = [
     {
       name = "origin";
       url = "https://gitlab.com/your/private-infra.git";

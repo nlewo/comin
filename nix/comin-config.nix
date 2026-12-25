@@ -12,11 +12,15 @@ rec {
   cominConfig = {
     hostname = cfg.services.comin.hostname;
     state_dir = "/var/lib/comin";
-    repository_type = cfg.services.comin.repositoryType;
-    repository_subdir = cfg.services.comin.repositorySubdir;
-    submodules = cfg.services.comin.submodules;
-    system_attr = cfg.services.comin.systemAttr;
-    remotes = map (
+
+    fetcher.type = cfg.services.comin.fetcher.type;
+    fetcher.git.repository_type = cfg.services.comin.fetcher.git.repositoryType;
+    fetcher.git.repository_subdir = cfg.services.comin.fetcher.git.repositorySubdir;
+    fetcher.git.submodules = cfg.services.comin.fetcher.git.submodules;
+    fetcher.git.system_attr = cfg.services.comin.fetcher.git.systemAttr;
+    fetcher.git.gpg_public_key_paths = cfg.services.comin.fetcher.git.gpgPublicKeyPaths;
+    fetcher.git.ssh_allowed_signers_path = cfg.services.comin.fetcher.git.sshAllowedSignersPath;
+    fetcher.git.remotes = map (
       r:
       r
       // {
@@ -24,7 +28,8 @@ rec {
           use_ssh_agent = r.auth.ssh_agent_sock_path != null;
         };
       }
-    ) cfg.services.comin.remotes;
+    ) cfg.services.comin.fetcher.git.remotes;
+
     exporter = {
       listen_address = cfg.services.comin.exporter.listen_address;
       port = cfg.services.comin.exporter.port;
@@ -34,7 +39,6 @@ rec {
       unix_socket_mode = cfg.services.comin.grpc.unix_socket_mode;
       unix_socket_group = cfg.services.comin.grpc.unix_socket_group;
     };
-    gpg_public_key_paths = cfg.services.comin.gpgPublicKeyPaths;
     build_confirmer = cfg.services.comin.buildConfirmer;
     deploy_confirmer = cfg.services.comin.deployConfirmer;
     retention = cfg.services.comin.retention;
@@ -43,9 +47,6 @@ rec {
     build_attempts_limit = cfg.services.comin.buildAttemptsLimit;
     build_retry_timer = cfg.services.comin.buildRetryTimer;
   }
-  // (lib.optionalAttrs (cfg.services.comin.sshAllowedSignersPath != null) {
-    ssh_allowed_signers_path = cfg.services.comin.sshAllowedSignersPath;
-  })
   // (lib.optionalAttrs (cfg.services.comin.postDeploymentCommand != null) {
     post_deployment_command = cfg.services.comin.postDeploymentCommand;
   })
