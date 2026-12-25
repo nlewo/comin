@@ -72,6 +72,11 @@
           package = self.packages."${system}".comin;
           formatting = treefmtStack.${system}.config.build.check self;
           lint = pkgs.callPackage ./nix/lint.nix { };
+          # Commented because we cant run NixOS vm on GitHub
+          # vms = import ./nix/tests {
+          #   inherit pkgs;
+          #   module = ./nix/module.nix;
+          # };
         }
       );
       nixosModules = {

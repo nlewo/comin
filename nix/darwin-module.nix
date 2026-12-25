@@ -14,6 +14,13 @@ in
 {
   imports = [ ./module-options.nix ];
   config = lib.mkIf cfg.services.comin.enable {
+    assertions = [
+      {
+        assertion = cfg.services.comin.fetcher.type != "niks3";
+        message = "The niks3 fetcher (`services.comin.fetcher.type`) is only supported on NixOS.";
+      }
+    ];
+
     environment.systemPackages = [ package ];
     launchd.daemons.comin = {
       command = lib.concatStringsSep " " (

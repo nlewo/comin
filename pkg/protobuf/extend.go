@@ -2,12 +2,23 @@ package protobuf
 
 import "fmt"
 
-// getGitFromGeneration is a helper function to safely extract Git source from a Generation
-func getGitFromGeneration(g *Generation) *Git {
-	if g != nil && g.Source != nil {
-		return g.Source.GetGit()
+// Origin returns where the generation comes from: <remote>/<branch> for
+// Git and the remote name for niks3.
+func (g *Generation) Origin() string {
+	if niks3 := g.GetSource().GetNiks3(); niks3 != nil {
+		return niks3.RemoteName
 	}
-	return &Git{}
+	git := g.GetSource().GetGit()
+	return fmt.Sprintf("%s/%s", git.GetSelectedRemoteName(), git.GetSelectedBranchName())
+}
+
+// refId returns the origin of the generation followed by what has been
+// fetched from it: a commit ID or a store path.
+func (g *Generation) refId() string {
+	if niks3 := g.GetSource().GetNiks3(); niks3 != nil {
+		return g.Origin() + niks3.StorePath
+	}
+	return fmt.Sprintf("%s/%s", g.Origin(), g.GetSource().GetGit().GetSelectedCommitId())
 }
 
 // Short return a short line for each logs.
@@ -18,23 +29,19 @@ func (event *Event) Short() string {
 	case *Event_EvalStartedType:
 		eventType = "eval-started   "
 		g := t.EvalStartedType.Generation
-		git := getGitFromGeneration(g)
-		payload = fmt.Sprintf("gen-uuid=%s ref-id=%s/%s/%s", g.Uuid, git.SelectedRemoteName, git.SelectedBranchName, git.SelectedCommitId)
+		payload = fmt.Sprintf("gen-uuid=%s ref-id=%s", g.Uuid, g.refId())
 	case *Event_EvalFinishedType:
 		eventType = "eval-finished  "
 		g := t.EvalFinishedType.Generation
-		git := getGitFromGeneration(g)
-		payload = fmt.Sprintf("gen-uuid=%s ref-id=%s/%s/%s status=%s", g.Uuid, git.SelectedRemoteName, git.SelectedBranchName, git.SelectedCommitId, g.EvalStatus)
+		payload = fmt.Sprintf("gen-uuid=%s ref-id=%s status=%s", g.Uuid, g.refId(), g.EvalStatus)
 	case *Event_BuildStartedType:
 		eventType = "build-started  "
 		g := t.BuildStartedType.Generation
-		git := getGitFromGeneration(g)
-		payload = fmt.Sprintf("gen-uuid=%s ref-id=%s/%s/%s", g.Uuid, git.SelectedRemoteName, git.SelectedBranchName, git.SelectedCommitId)
+		payload = fmt.Sprintf("gen-uuid=%s ref-id=%s", g.Uuid, g.refId())
 	case *Event_BuildFinishedType:
 		eventType = "build-finished "
 		g := t.BuildFinishedType.Generation
-		git := getGitFromGeneration(g)
-		payload = fmt.Sprintf("gen-uuid=%s ref-id=%s/%s/%s status=%s", g.Uuid, git.SelectedRemoteName, git.SelectedBranchName, git.SelectedCommitId, g.BuildStatus)
+		payload = fmt.Sprintf("gen-uuid=%s ref-id=%s status=%s", g.Uuid, g.refId(), g.BuildStatus)
 	case *Event_ConfirmationSubmittedType:
 		eventType = "cf-submitted   "
 	case *Event_ConfirmationCancelledType:
@@ -49,14 +56,12 @@ func (event *Event) Short() string {
 		eventType = "dpl-started    "
 		g := t.DeploymentStartedType.Deployment.Generation
 		d := t.DeploymentStartedType.Deployment
-		git := getGitFromGeneration(g)
-		payload = fmt.Sprintf("gen-uuid=%s ref-id=%s/%s/%s op=%s", g.Uuid, git.SelectedRemoteName, git.SelectedBranchName, git.SelectedCommitId, d.Operation)
+		payload = fmt.Sprintf("gen-uuid=%s ref-id=%s op=%s", g.Uuid, g.refId(), d.Operation)
 	case *Event_DeploymentFinishedType:
 		eventType = "dpl-finished   "
 		g := t.DeploymentFinishedType.Deployment.Generation
 		d := t.DeploymentFinishedType.Deployment
-		git := getGitFromGeneration(g)
-		payload = fmt.Sprintf("gen-uuid=%s ref-id=%s/%s/%s op=%s status=%s", g.Uuid, git.SelectedRemoteName, git.SelectedBranchName, git.SelectedCommitId, d.Operation, d.Status)
+		payload = fmt.Sprintf("gen-uuid=%s ref-id=%s op=%s status=%s", g.Uuid, g.refId(), d.Operation, d.Status)
 	case *Event_RebootRequired_:
 		eventType = "reboot-required"
 	case *Event_ManagerState_:

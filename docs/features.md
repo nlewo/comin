@@ -3,7 +3,7 @@
 - [x] NixOS configurations or [nix-darwin](./docs/howtos.md#how-to-deploy-a-nix-darwin-configuration)
 - [x] Support flake and [non-flake](./docs/howtos.md#how-to-use-comin-without-nix-flake) repositories
 - [x] Support testing branches to [try changes](./docs/howtos.md#how-to-test-a-nixos-configuration-change)
-- [x] Poll [multiple Git remotes](./docs/generated-module-options.md#servicescominremotes) to avoid SPOF
+- [x] Poll [multiple Git remotes](./docs/generated-module-options.md#servicescominfetchergitremotes) to avoid SPOF
 - [x] Support [machines migrations](./docs/howtos.md#how-to-migrate-a-configuration-from-a-machine-to-another-one)
 - [x] Fast iterations with [local remotes](./docs/howtos.md#iterate-faster-with-local-repository)
 - [x] Observable via [Prometheus metrics](./docs/generated-module-options.md#servicescominexporter)
@@ -24,8 +24,9 @@
 - [x] Git submodules
 - [x] Generation retention policies
 - [x] Stream logs
+- [x] Deployment [without local evaluation](./docs/howtos.md#how-to-deploy-from-a-niks3-pin) with niks3 pins
 - [ ] Desktop tray: https://github.com/nlewo/comin/pull/151
 - [ ] Home manager support: https://github.com/nlewo/comin/issues/11
 - [ ] Auto reboot
-- [ ] No local evaluation mode with Niks3/Cachix pinning support https://github.com/nlewo/comin/pull/207
+- [ ] No local evaluation mode with Cachix pins
 

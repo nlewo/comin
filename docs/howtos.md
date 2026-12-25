@@ -36,7 +36,7 @@ Example of a configuration with a local repository:
 ```nix
 services.comin = {
   enable = true;
-  remotes = [
+  fetcher.git.remotes = [
     {
       name = "local";
       url = "/your/local/infra/repository";
@@ -64,15 +64,15 @@ configuration to the new machine.
 
 ## Check Git commit signatures
 
-The option `services.comin.gpgPublicKeyPaths` allows to declare a list
-of GPG public keys. If `services.comin.gpgPublicKeyPaths != []` or
-`services.comin.sshAllowedSignersPath` is set, comin only evaluates commits
+The option `services.comin.fetcher.git.gpgPublicKeyPaths` allows to declare a list
+of GPG public keys. If `services.comin.fetcher.git.gpgPublicKeyPaths != []` or
+`services.comin.fetcher.git.sshAllowedSignersPath` is set, comin only evaluates commits
 signed by a configured commit-signing trust source. Note only the last commit
 needs to be signed.
 
 The file containing a GPG public key has to be created with `gpg --armor  --export alice@cyb.org`.
 
-The option `services.comin.sshAllowedSignersPath` can also be used to verify
+The option `services.comin.fetcher.git.sshAllowedSignersPath` can also be used to verify
 SSH-signed commits with an OpenSSH allowed signers file. For example:
 
 ```text
@@ -99,14 +99,72 @@ use Nix flake. Here is a configuration example:
 
 ```nix
 services.comin = {
-  repositoryType = "nix";
-  systemAttr = "your.nixos.configuration.attribute";
+  fetcher.git.repositoryType = "nix";
+  fetcher.git.systemAttr = "your.nixos.configuration.attribute";
   ...
   ...
 }
 ```
 
 Please note this is currently not supported by for nix-darwin configurations.
+
+## How to deploy from a niks3 pin
+
+Instead of evaluating a Git repository, comin can deploy a system that
+has already been built and pushed to a
+[niks3](https://github.com/Mic92/niks3) binary cache. A niks3 pin gives a
+name to a store path: your CI pushes the system and updates the pin, and
+comin deploys the new system.
+
+In your CI, build the system of the machine and pin it, for instance with
+one pin per machine:
+
+```bash
+nix build .#nixosConfigurations.myMachine.config.system.build.toplevel
+niks3 push --pin myMachine ./result
+```
+
+On the machine, set the URL of the pin. The binary cache also has to be
+configured in Nix, since comin runs `nix-store -r` to get the system:
+
+```nix
+services.comin = {
+  enable = true;
+  fetcher = {
+    type = "niks3";
+    niks3.remotes.production.url = "https://cache.example.org/pins/myMachine";
+  };
+};
+nix.settings = {
+  substituters = [ "https://cache.example.org" ];
+  trusted-public-keys = [ "cache.example.org-1:..." ];
+};
+```
+
+There are some differences with the Git fetcher:
+
+- Only one remote can be configured, and there is no testing branch.
+- It is only supported on NixOS.
+- comin doesn't send any credentials when it reads the pin: a niks3 server
+  requiring an authentication for reads is not supported. A private bucket
+  served by the niks3 read proxy works.
+- `services.comin.machineId` can not be used, since it is checked at
+  evaluation.
+- In the post build and post deployment commands, the `COMIN_GIT_*`
+  variables are empty.
+
+### Security
+
+The server of the pin decides what is deployed, so the pin URL has to be
+trusted as much as a Git remote. Use `https`, unless the network is
+already trusted, such as a VPN: comin also accepts `http`, which lets
+anyone on the path change the pin. Git commit signatures are not checked,
+but Nix only downloads paths signed by one of the `trusted-public-keys`.
+
+This doesn't prevent rollbacks: a pin has no history, so comin deploys an
+older system if the pin is moved back to it. While this is convenient to
+revert a change, it also means that someone controlling the pin can
+deploy any system you previously signed, even if it is vulnerable.
 
 ## Deployments and profiles retention policy
 

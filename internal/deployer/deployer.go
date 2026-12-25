@@ -100,6 +100,9 @@ func showDeployment(padding string, d *protobuf.Deployment) {
 		fmt.Printf("%sCommit ID %s from %s/%s\n", padding, git.SelectedCommitId, git.SelectedRemoteName, git.SelectedBranchName)
 		fmt.Printf("%sCommit message %s\n", padding, strings.Trim(git.SelectedCommitMsg, "\n"))
 	}
+	if pin := d.Generation.GetSource().GetNiks3(); pin != nil {
+		fmt.Printf("%sPin %s from %s\n", padding, pin.StorePath, pin.RemoteName)
+	}
 	fmt.Printf("%sOutpath %s\n", padding, d.Generation.OutPath)
 }
 
