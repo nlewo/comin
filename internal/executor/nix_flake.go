@@ -10,6 +10,7 @@ import (
 
 	"github.com/nlewo/comin/internal/utils"
 	"github.com/nlewo/comin/pkg/protobuf"
+	"github.com/sirupsen/logrus"
 )
 
 type GitNixFlake struct {
@@ -58,6 +59,15 @@ func (n *GitNixFlake) Eval(ctx context.Context, source *protobuf.Source, stdout,
 	if gitSource == nil {
 		return "", "", "", fmt.Errorf("expected Git source, got nil")
 	}
+	prebuilt, err := prebuiltSystem(n.repositoryPath, gitSource.RepositorySubdir, gitSource.SelectedCommitId, gitSource.Hostname)
+	if err != nil {
+		return "", "", "", err
+	}
+	if prebuilt != "" {
+		logrus.Infof("executor: the commit %s comes with the prebuilt system %s", gitSource.SelectedCommitId, prebuilt)
+		// There is no derivation, so the store path stands in for it
+		return prebuilt, prebuilt, "", nil
+	}
 	flakeUrl := fmt.Sprintf("git+file://%s?dir=%s&rev=%s", n.repositoryPath, gitSource.RepositorySubdir, gitSource.SelectedCommitId)
 	if gitSource.SelectedBranchName != "" {
 		flakeUrl += "&ref=" + gitSource.SelectedBranchName
@@ -74,6 +84,9 @@ func (n *GitNixFlake) Eval(ctx context.Context, source *protobuf.Source, stdout,
 }
 
 func (n *GitNixFlake) Build(ctx context.Context, drvPath string, stdout, stdin io.WriteCloser) (err error) {
+	if !isDerivation(drvPath) {
+		return realisePrebuilt(ctx, drvPath, stdout, stdin)
+	}
 	return buildWithFlake(ctx, drvPath, stdout, stdin)
 }
 
