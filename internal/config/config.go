@@ -1,6 +1,7 @@
 package config
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -38,6 +39,12 @@ func Read(path string) (config types.Configuration, err error) {
 		}
 
 	}
+	for name, remote := range config.Fetcher.Niks3.Remotes {
+		if remote.Operation == "" {
+			remote.Operation = "switch"
+			config.Fetcher.Niks3.Remotes[name] = remote
+		}
+	}
 
 	if config.ApiServer.ListenAddress == "" {
 		config.ApiServer.ListenAddress = "127.0.0.1"
@@ -57,13 +64,21 @@ func Read(path string) (config types.Configuration, err error) {
 	if config.Fetcher.Git.RepositorySubdir == "" {
 		config.Fetcher.Git.RepositorySubdir = "."
 	}
-	supportedRepositoryTypes := []string{"flake", "nix"}
-	if !slices.Contains(supportedRepositoryTypes, config.Fetcher.Git.RepositoryType) {
-		return config, fmt.Errorf("config: repository type is '%s' while it be one of '%s'", config.Fetcher.Git.RepositoryType, supportedRepositoryTypes)
-	}
-	supportedFetcherTypes := []string{"git"}
-	if !slices.Contains(supportedFetcherTypes, config.Fetcher.Type) {
-		return config, fmt.Errorf("config: fetcher type is '%s' while it should be one of '%s'", config.Fetcher.Type, supportedFetcherTypes)
+	switch config.Fetcher.Type {
+	case "git":
+		supportedRepositoryTypes := []string{"flake", "nix"}
+		if !slices.Contains(supportedRepositoryTypes, config.Fetcher.Git.RepositoryType) {
+			return config, fmt.Errorf("config: fetcher.git.repository_type is '%s' while it should be one of '%s'", config.Fetcher.Git.RepositoryType, supportedRepositoryTypes)
+		}
+	case "niks3":
+		// Pins have no order: nothing tells which remote should be deployed
+		if n := len(config.Fetcher.Niks3.Remotes); n != 1 {
+			return config, fmt.Errorf("config: %d niks3 remotes are configured while exactly one is required", n)
+		}
+	case "":
+		return config, errors.New("config: fetcher.type is not set. Note the Git options, such as remotes, have to be set in fetcher.git")
+	default:
+		return config, fmt.Errorf("config: fetcher.type is '%s' while it should be 'git' or 'niks3'", config.Fetcher.Type)
 	}
 	if config.Grpc.UnixSocketPath == "" {
 		config.Grpc.UnixSocketPath = "/run/comin-grpc.sock"

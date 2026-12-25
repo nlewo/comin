@@ -15,6 +15,7 @@ NixOS configuration associated to the machine.
 - :satellite: Observable via [Prometheus metrics](./docs/generated-module-options.md#servicescominexporter)
 - :pushpin: Create and delete system profiles
 - :lock: Optionally check GPG and SSH [Git commit signatures](./docs/howtos.md#check-git-commit-signatures)
+- :zap: Deploy prebuilt systems [from a niks3 pin](./docs/howtos.md#how-to-deploy-from-a-niks3-pin), without local evaluation
 - [All others features](./docs/features.md)
 
 ## Quick start

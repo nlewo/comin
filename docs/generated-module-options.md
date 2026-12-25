@@ -983,16 +983,140 @@ null
 
 
 
-## services\.comin\.fetcher\.type
+## services\.comin\.fetcher\.niks3
 
 
 
-The type of the fetcher\.
+Configuration for the niks3 fetcher\.
 
 
 
 *Type:*
-value “git” (singular enum)
+submodule
+
+
+
+*Default:*
+
+```nix
+{ }
+```
+
+
+
+## services\.comin\.fetcher\.niks3\.remotes
+
+
+
+The niks3 remotes\. Exactly one remote is required when the
+niks3 fetcher is used\.
+
+
+
+*Type:*
+attribute set of (submodule)
+
+
+
+*Default:*
+
+```nix
+{ }
+```
+
+
+
+## services\.comin\.fetcher\.niks3\.remotes\.\<name>\.operation
+
+
+
+The switch-to-configuration operation used to deploy the niks3 pin\.
+
+
+
+*Type:*
+one of “switch”, “test”, “boot”
+
+
+
+*Default:*
+
+```nix
+"switch"
+```
+
+
+
+## services\.comin\.fetcher\.niks3\.remotes\.\<name>\.poller
+
+
+
+The poller options\.
+
+
+
+*Type:*
+submodule
+
+
+
+*Default:*
+
+```nix
+{ }
+```
+
+
+
+## services\.comin\.fetcher\.niks3\.remotes\.\<name>\.poller\.period
+
+
+
+The poller period in seconds\.
+
+
+
+*Type:*
+signed integer
+
+
+
+*Default:*
+
+```nix
+60
+```
+
+
+
+## services\.comin\.fetcher\.niks3\.remotes\.\<name>\.url
+
+
+
+The URL of the niks3 pin: ` <cache-url>/pins/<name> `\.
+
+comin deploys whatever this URL returns: it has to be
+trusted as much as a Git remote\. Use ` https `, unless the
+network is already trusted, such as a VPN\.
+
+
+
+*Type:*
+string
+
+
+
+## services\.comin\.fetcher\.type
+
+
+
+Either a git or niks3 fetcher\. Currently, it is not possible to use two fetchers at the same time\.
+The niks3 fetcher is only supported on NixOS\.
+
+
+
+*Type:*
+one of “git”, “niks3”
 
 
 
@@ -1125,7 +1249,8 @@ This is mainly useful for server migration: this allows
 to migrate a configuration from a machine to another
 machine (with different hardware for instance) without
 impacting both\.
-Note it is only used by comin at evaluation\.
+Note it is only used by comin at evaluation: it can not be
+used with the niks3 fetcher\.
 
 
 
@@ -1187,7 +1312,8 @@ environment variables: ` COMIN_PHASE ` (set to ` deploy `),
 ` COMIN_GIT_SHA `, ` COMIN_GIT_REF `, ` COMIN_GIT_MSG `,
 ` COMIN_HOSTNAME `, ` COMIN_GENERATION `, ` COMIN_STATUS `
 (one of ` init `, ` running `, ` done ` or ` failed `) and
-` COMIN_ERROR_MSG `\.
+` COMIN_ERROR_MSG `\. The ` COMIN_GIT_* ` variables are empty
+with the niks3 fetcher\.
 
 
 

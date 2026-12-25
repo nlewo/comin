@@ -13,6 +13,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   nixpkgs.overlays = [ comin.overlays.default ];
   ```
 
+### Added
+
+- **niks3 support**: Deploy the systems pinned in a [niks3](https://github.com/Mic92/niks3) binary cache, without evaluating or building them on the machine ([howto](./howtos.md#how-to-deploy-from-a-niks3-pin), [#261](https://github.com/nlewo/comin/pull/261))
+
 ### Changed
 
 - The Git options have been moved to `services.comin.fetcher.git` ([#261](https://github.com/nlewo/comin/pull/261)). The previous names are still supported but emit a warning:

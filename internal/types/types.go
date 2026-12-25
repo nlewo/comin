@@ -96,8 +96,10 @@ type GitFetcher struct {
 }
 
 type Fetcher struct {
-	Type string     `yaml:"type"`
-	Git  GitFetcher `yaml:"git"`
+	// The fetcher can currently only be of one type, either Git or Niks3
+	Type  string       `yaml:"type"`
+	Niks3 Niks3Fetcher `yaml:"niks3"`
+	Git   GitFetcher   `yaml:"git"`
 }
 
 type Configuration struct {

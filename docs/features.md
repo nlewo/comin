@@ -24,8 +24,9 @@
 - [x] Git submodules
 - [x] Generation retention policies
 - [x] Stream logs
+- [x] Deployment [without local evaluation](./docs/howtos.md#how-to-deploy-from-a-niks3-pin) with niks3 pins
 - [ ] Desktop tray: https://github.com/nlewo/comin/pull/151
 - [ ] Home manager support: https://github.com/nlewo/comin/issues/11
 - [ ] Auto reboot
-- [ ] No local evaluation mode with Niks3/Cachix pinning support https://github.com/nlewo/comin/pull/207
+- [ ] No local evaluation mode with Cachix pins
 

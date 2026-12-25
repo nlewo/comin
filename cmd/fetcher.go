@@ -10,7 +10,7 @@ import (
 
 var fetchCmd = &cobra.Command{
 	Use:   "fetch",
-	Short: "Trigger a fetch of all Git remotes",
+	Short: "Trigger a fetch of all remotes",
 	Args:  cobra.MinimumNArgs(0),
 	Run: func(cmd *cobra.Command, args []string) {
 		if unixSocketPath == "" {

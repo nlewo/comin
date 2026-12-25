@@ -8,6 +8,58 @@ with lib;
 with types;
 let
   cfg = config.services.comin;
+  niks3Remote = submodule {
+    options = {
+      url = mkOption {
+        type = str;
+        description = ''
+          The URL of the niks3 pin: `<cache-url>/pins/<name>`.
+
+          comin deploys whatever this URL returns: it has to be
+          trusted as much as a Git remote. Use `https`, unless the
+          network is already trusted, such as a VPN.
+        '';
+      };
+      operation = mkOption {
+        type = enum [
+          "switch"
+          "test"
+          "boot"
+        ];
+        default = "switch";
+        description = ''
+          The switch-to-configuration operation used to deploy the niks3 pin.
+        '';
+      };
+      poller = mkOption {
+        default = { };
+        description = "The poller options.";
+        type = submodule {
+          options = {
+            period = mkOption {
+              type = int;
+              default = 60;
+              description = ''
+                The poller period in seconds.
+              '';
+            };
+          };
+        };
+      };
+    };
+  };
+  fetcherNiks3Options = submodule {
+    options = {
+      remotes = mkOption {
+        type = attrsOf niks3Remote;
+        default = { };
+        description = ''
+          The niks3 remotes. Exactly one remote is required when the
+          niks3 fetcher is used.
+        '';
+      };
+    };
+  };
 
   fetcherGitOptions =
     with lib;
@@ -258,6 +310,18 @@ in
             || cfg.fetcher.git.repositoryType == "nix" && cfg.fetcher.git.systemAttr != null;
           message = "When the `services.comin.fetcher.git.repositoryType` is `nix`, the configuration attribute `services.comin.fetcher.git.systemAttr` must be set.";
         }
+        {
+          assertion = cfg.fetcher.type == "niks3" -> length (attrNames cfg.fetcher.niks3.remotes) == 1;
+          message = "When the `services.comin.fetcher.type` is `niks3`, exactly one remote must be set in `services.comin.fetcher.niks3.remotes`.";
+        }
+        {
+          assertion = cfg.fetcher.type == "git" -> cfg.fetcher.niks3.remotes == { };
+          message = "`services.comin.fetcher.niks3.remotes` is only used when `services.comin.fetcher.type` is `niks3`.";
+        }
+        {
+          assertion = cfg.fetcher.type == "niks3" -> cfg.machineId == null;
+          message = "`services.comin.machineId` is checked at evaluation: it can not be used when `services.comin.fetcher.type` is `niks3`.";
+        }
       ];
     })
   ];
@@ -294,10 +358,12 @@ in
               type = mkOption {
                 type = enum [
                   "git"
+                  "niks3"
                 ];
                 default = "git";
                 description = ''
-                  The type of the fetcher.
+                  Either a git or niks3 fetcher. Currently, it is not possible to use two fetchers at the same time.
+                  The niks3 fetcher is only supported on NixOS.
                 '';
               };
               git = mkOption {
@@ -305,6 +371,13 @@ in
                 default = { };
                 description = ''
                   Configuration for the git fetcher.
+                '';
+              };
+              niks3 = mkOption {
+                type = fetcherNiks3Options;
+                default = { };
+                description = ''
+                  Configuration for the niks3 fetcher.
                 '';
               };
             };
@@ -417,7 +490,8 @@ in
              to migrate a configuration from a machine to another
              machine (with different hardware for instance) without
             impacting both.
-             Note it is only used by comin at evaluation.
+             Note it is only used by comin at evaluation: it can not be
+             used with the niks3 fetcher.
           '';
         };
         postDeploymentCommand = mkOption {
@@ -428,7 +502,8 @@ in
             `COMIN_GIT_SHA`, `COMIN_GIT_REF`, `COMIN_GIT_MSG`,
             `COMIN_HOSTNAME`, `COMIN_GENERATION`, `COMIN_STATUS`
             (one of `init`, `running`, `done` or `failed`) and
-            `COMIN_ERROR_MSG`.
+            `COMIN_ERROR_MSG`. The `COMIN_GIT_*` variables are empty
+            with the niks3 fetcher.
           '';
           type = nullOr path;
           default = null;

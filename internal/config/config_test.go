@@ -101,3 +101,26 @@ func TestConfigWithMissingTokenFile(t *testing.T) {
 		t.Errorf("Read(%q) cached token = %q, want empty", configPath, got)
 	}
 }
+
+func TestReadFetcher(t *testing.T) {
+	read := func(content string) (types.Configuration, error) {
+		configPath := filepath.Join(t.TempDir(), "comin.yaml")
+		assert.NoError(t, os.WriteFile(configPath, []byte(content), 0600))
+		return Read(configPath)
+	}
+
+	_, err := read("repository_type: flake\nremotes: []\n")
+	assert.ErrorContains(t, err, "have to be set in fetcher.git")
+	_, err = read("fetcher: {type: svn}\n")
+	assert.ErrorContains(t, err, "fetcher.type is 'svn'")
+	_, err = read("fetcher: {type: git}\n")
+	assert.ErrorContains(t, err, "fetcher.git.repository_type is ''")
+
+	config, err := read("fetcher: {type: niks3, niks3: {remotes: {a: {url: 'https://a/pins/a'}}}}\n")
+	assert.NoError(t, err)
+	assert.Equal(t, "switch", config.Fetcher.Niks3.Remotes["a"].Operation)
+	_, err = read("fetcher: {type: niks3}\n")
+	assert.ErrorContains(t, err, "exactly one is required")
+	_, err = read("fetcher: {type: niks3, niks3: {remotes: {a: {url: 'https://a'}, b: {url: 'https://b'}}}}\n")
+	assert.ErrorContains(t, err, "exactly one is required")
+}

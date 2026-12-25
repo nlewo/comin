@@ -30,6 +30,8 @@ rec {
       }
     ) cfg.services.comin.fetcher.git.remotes;
 
+    fetcher.niks3.remotes = cfg.services.comin.fetcher.niks3.remotes;
+
     exporter = {
       listen_address = cfg.services.comin.exporter.listen_address;
       port = cfg.services.comin.exporter.port;
