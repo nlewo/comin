@@ -5,6 +5,16 @@ const OperationSwitch = "switch"
 const OperationBoot = "boot"
 const OperationNull = "null"
 
+type Niks3Fetcher struct {
+	Remotes map[string]Niks3Remote
+}
+
+type Niks3Remote struct {
+	URL       string
+	Operation string `yaml:"operation"`
+	Poller    Poller `yaml:"poller"`
+}
+
 type Remote struct {
 	Name     string
 	URL      string
