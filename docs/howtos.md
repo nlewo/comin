@@ -149,3 +149,24 @@ the consequencies:
   for previous deployments. However, if you delete the
   `/var/lib/comin` directory, the current booted entry would still be
   present in the boot menu.
+
+## Deploy a system built by a CI without evaluating it
+
+When a CI already builds the configuration of a machine and uploads it to
+a binary cache, comin can deploy this exact system. This spares the
+machine the evaluation, and it never builds anything itself.
+
+1. The CI builds the system and uploads it to a binary cache. The machine
+   needs this cache and its public key in `nix.settings`.
+2. The CI writes the store path of the system to the file
+   `.comin/<hostname>` and commits it to the branch the machine follows.
+   With `repositorySubdir`, the file is in this subdirectory.
+
+If the deployed commit has this file, comin runs `nix-store --realise` on
+the store path and switches to it. If the download fails, comin retries it
+like a failed build. If the file doesn't contain the store path of a
+system, the evaluation fails. Commits without this file are evaluated and
+built as usual.
+
+The file belongs in a branch only written by the CI: in a branch you also
+commit to, it would become outdated and comin would deploy the old system.

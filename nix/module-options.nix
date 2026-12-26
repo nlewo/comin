@@ -505,6 +505,11 @@ in
             };
           };
         };
+        allowForcePushMain = mkOption {
+          description = "Switch to configuration even when a force-push was detected on main.";
+          type = bool;
+          default = false;
+        };
       };
     };
 }
