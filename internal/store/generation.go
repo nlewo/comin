@@ -147,7 +147,9 @@ func (s *Store) NewGeneration(hostname, repositoryDir, systemAttr string, rs *pr
 		AttemptNumber: 0,
 		BuildAttemptsLimit: int32(buildAttemptsLimit),
 	}
-	s.persisted.Generations = append(s.persisted.Generations, &g)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.persisted.Generations = append(s.persisted.Generations, proto.CloneOf(&g))
 	return
 }
 
@@ -199,8 +201,9 @@ func GenerationShow(g *protobuf.Generation) {
 // generationsGC garbage collects unwanted generations. This is not thread safe.
 func (s *Store) generationsGC() {
 	alive := make([]*protobuf.Generation, 0)
-	for _, g := range s.persisted.Generations {
-		if g == s.lastEvalStarted || g == s.lastEvalFinished || g == s.lastBuildStarted || g == s.lastBuildFinished {
+	for i, g := range s.persisted.Generations {
+		// The newest generation may still be waiting for evaluation to start.
+		if i == len(s.persisted.Generations)-1 || g == s.lastEvalStarted || g == s.lastEvalFinished || g == s.lastBuildStarted || g == s.lastBuildFinished {
 			alive = append(alive, g)
 		}
 	}
