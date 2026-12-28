@@ -92,7 +92,7 @@ func (d Darwin) run(executable string, stdout, stderr io.Writer) error {
 	// The shell holds fd 3 until it publishes the result; activate and its descendants do not inherit it.
 	worker := exec.Command("/bin/sh", "-c", `exec >>"$2/stdout" 2>>"$2/stderr"
 "$1" 3>&-
-printf '%s\n%s\n' "$?" "$3" >"$2/status.tmp" && exec /bin/mv -f "$2/status.tmp" "$2/status"`, "comin-activate", executable, d.dir, d.UUID)
+printf '%s\n%s\n' "$?" "$3" >"$2/status.tmp" && PATH=/bin:$PATH exec mv -f "$2/status.tmp" "$2/status"`, "comin-activate", executable, d.dir, d.UUID)
 	worker.ExtraFiles = []*os.File{lock}
 	worker.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	return d.follow(stdout, stderr, worker.Run)

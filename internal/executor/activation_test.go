@@ -48,7 +48,7 @@ i=0
 wait_for() {
   until [ -e "$dir/$1" ]; do
     [ "$i" -lt 500 ] && [ -d "$dir" ] || exit 90
-    /bin/sleep 0.02
+    sleep 0.02
     i=$((i+1))
   done
 }
