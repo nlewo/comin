@@ -3,7 +3,6 @@ package cmd
 import (
 	"os"
 	"path"
-	"runtime"
 	"time"
 
 	"github.com/nlewo/comin/internal/activation"
@@ -86,7 +85,7 @@ var runCmd = &cobra.Command{
 			os.Exit(1)
 		}
 		var handoff activation.Darwin
-		if runtime.GOOS == "darwin" && cfg.RepositoryType == "flake" {
+		if executorPkg.UsesDarwinActivation(cfg.RepositoryType) {
 			handoff = activation.OpenDarwin(path.Join(cfg.StateDir, "darwin-activation"))
 		}
 		if err := store.LoadResuming(handoff.UUID); err != nil {

@@ -10,6 +10,7 @@ import (
 	"github.com/nlewo/comin/internal/store"
 	"github.com/nlewo/comin/pkg/protobuf"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestDeployerBasic(t *testing.T) {
@@ -131,6 +132,31 @@ func TestDeployerSubmit(t *testing.T) {
 		assert.Equal(c, "commit-3", dpl.Generation.Source.GetGit().SelectedCommitId)
 		assert.Equal(c, "/storepath/commit-3", dpl.Generation.OutPath)
 	}, 5*time.Second, 100*time.Millisecond)
+}
+
+func TestDeployerDoesNotStartQueuedDeploymentBeforeRestart(t *testing.T) {
+	bk := broker.New()
+	bk.Start()
+	t.Cleanup(bk.Stop)
+	tmp := t.TempDir()
+	s, err := store.New(bk, tmp+"/state.json", tmp+"/gcroots", 1, 1, 3, 4)
+	require.NoError(t, err)
+	var d *Deployer
+	d = New(s, func(_ context.Context, outPath, _ string, _ []string, _, _ io.WriteCloser) (bool, string, error) {
+		if outPath == "/first" {
+			d.Submit(&protobuf.Generation{Uuid: "queued", OutPath: "/queued"}, "test", true, "")
+			return true, "", nil
+		}
+		return false, "", nil
+	}, nil, "", bk)
+	d.Run(t.Context())
+	d.Submit(&protobuf.Generation{Uuid: "first", OutPath: "/first"}, "test", true, "")
+	require.Eventually(t, func() bool { return len(d.DeploymentDoneCh) == 1 }, 5*time.Second, 5*time.Millisecond)
+	// Leave the completion unread to simulate a manager that has not restarted Comin yet.
+	require.Never(t, func() bool { return s.GetDeploymentByOutpath("/queued") != nil }, 250*time.Millisecond, 5*time.Millisecond)
+	finished := <-d.DeploymentDoneCh
+	require.Equal(t, "first", finished.Generation.Uuid)
+	require.True(t, finished.RestartComin.GetValue())
 }
 
 func TestDeployerSuspend(t *testing.T) {

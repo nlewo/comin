@@ -265,15 +265,17 @@ func (d *Deployer) Run(ctx context.Context) {
 				)
 				finishLog()
 			}
-			d.finish(dpl, err, cominNeedRestart, profilePath, booted, current)
+			if d.finish(dpl, err, cominNeedRestart, profilePath, booted, current) && cominNeedRestart {
+				return // Leave queued work untouched while the manager restarts Comin.
+			}
 		}
 	}()
 }
 
-func (d *Deployer) finish(dpl *protobuf.Deployment, deploymentErr error, restart bool, profilePath, booted, current string) {
+func (d *Deployer) finish(dpl *protobuf.Deployment, deploymentErr error, restart bool, profilePath, booted, current string) bool {
 	if err := d.store.DeploymentFinished(dpl.Uuid, deploymentErr, restart, profilePath, booted, current); err != nil {
 		logrus.Errorf("deployer: could not update the deployment %s in the store", dpl.Uuid)
-		return
+		return false
 	}
 	if cmd := d.postDeploymentCommand; cmd != "" {
 		// TODO: we should also log these outputs
@@ -284,4 +286,5 @@ func (d *Deployer) finish(dpl *protobuf.Deployment, deploymentErr error, restart
 	d.isDeploying.Store(false)
 	d.deployment.Store(dpl)
 	d.DeploymentDoneCh <- dpl
+	return true
 }
