@@ -111,18 +111,8 @@ func (b *Broker) Publish(msg *protobuf.Event) {
 	b.publishCh <- msg
 }
 
-// GetLogger returns stdout and stderr writers that the caller must close.
-func (b *Broker) GetLogger(obj, objUuid string) (stdout, stderr io.WriteCloser) {
-	stdout, stderr, _ = b.logger(obj, objUuid)
-	return
-}
-
-// GetDeploymentLogger's finalizer closes both writers and waits for Log_Close publication.
-func (b *Broker) GetDeploymentLogger(generationUUID string) (stdout, stderr io.WriteCloser, finish func()) {
-	return b.logger("deployment", generationUUID)
-}
-
-func (b *Broker) logger(obj, objUuid string) (stdout, stderr io.WriteCloser, finish func()) {
+// GetLogger returns two writers. Close both, or call finish to also wait for Log_Close publication.
+func (b *Broker) GetLogger(obj, objUuid string) (stdout, stderr io.WriteCloser, finish func()) {
 	stdoutR, stdoutW := io.Pipe()
 	stderrR, stderrW := io.Pipe()
 	b.Publish(

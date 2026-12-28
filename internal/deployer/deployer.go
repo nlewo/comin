@@ -216,8 +216,8 @@ func (d *Deployer) Run(ctx context.Context) {
 	go func() {
 		if pending != nil {
 			logrus.Infof("deployer: recovering Darwin activation for deployment %s", pending.Uuid)
-			stdout, _, finishLog := d.broker.GetDeploymentLogger(pending.Generation.Uuid)
-			profilePath, err := d.DarwinActivation.Resume(stdout)
+			stdout, stderr, finishLog := d.broker.GetLogger("deployment", pending.Generation.Uuid)
+			profilePath, err := d.DarwinActivation.Resume(stdout, stderr)
 			finishLog()
 			booted, current := utils.GetBootedAndCurrentStorepaths()
 			// Use the replacement daemon's configured hook, without requesting another restart.
@@ -254,7 +254,7 @@ func (d *Deployer) Run(ctx context.Context) {
 			}
 			if operationComputed != types.OperationNull {
 				profilePaths := d.store.GetDeploymentProfilePaths()
-				stdout, stderr, finishLog := d.broker.GetDeploymentLogger(g.Uuid)
+				stdout, stderr, finishLog := d.broker.GetLogger("deployment", g.Uuid)
 				cominNeedRestart, profilePath, err = d.deployerFunc(
 					d.DarwinActivation.Context(ctx, dpl.Uuid),
 					g.OutPath,

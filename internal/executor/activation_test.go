@@ -7,6 +7,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"syscall"
 	"testing"
 	"time"
@@ -21,9 +22,6 @@ import (
 )
 
 func TestDarwinActivationSurvivesDaemonExit(t *testing.T) {
-	if runtime.GOOS != "darwin" {
-		t.Skip("tests Darwin activation")
-	}
 	if len(os.Args) == 6 && os.Args[3] == "--activate-fixture" {
 		out := os.Args[4]
 		handoff := activation.OpenDarwin(filepath.Join(out, "darwin-activation"))
@@ -43,13 +41,20 @@ func TestDarwinActivationSurvivesDaemonExit(t *testing.T) {
 set -e
 dir=${0%/*}
 if ( : <&3 ) 2>/dev/null; then exit 89; fi
+printf 'starting-out\n'
+printf 'starting-err\n' >&2
 pwd -P >> "$dir/started"
 i=0
-until [ -e "$dir/release" ]; do
-  [ "$i" -lt 500 ] && [ -d "$dir" ] || exit 90
-  /bin/sleep 0.02
-  i=$((i+1))
-done
+wait_for() {
+  until [ -e "$dir/$1" ]; do
+    [ "$i" -lt 500 ] && [ -d "$dir" ] || exit 90
+    /bin/sleep 0.02
+    i=$((i+1))
+  done
+}
+wait_for proceed
+printf 'continuing-err\n' >&2
+wait_for release
 printf activation-completed >&2
 `)
 	bk := broker.New()
@@ -68,9 +73,16 @@ printf activation-completed >&2
 	cmd := exec.Command(os.Args[0], "-test.run=^TestDarwinActivationSurvivesDaemonExit$", "--", "--activate-fixture", out, dpl.Uuid)
 	cmd.Dir = cwd
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
+	stdout, err := os.Create(filepath.Join(out, "daemon-stdout"))
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = stdout.Close() })
+	stderr, err := os.Create(filepath.Join(out, "daemon-stderr"))
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = stderr.Close() })
+	cmd.Stdout, cmd.Stderr = stdout, stderr
 	require.NoError(t, cmd.Start())
 	t.Cleanup(func() {
+		_ = os.WriteFile(filepath.Join(out, "proceed"), nil, 0600)
 		_ = os.WriteFile(filepath.Join(out, "release"), nil, 0600)
 		if cmd.ProcessState == nil {
 			_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
@@ -81,6 +93,11 @@ printf activation-completed >&2
 		_, err := os.Stat(filepath.Join(out, "started"))
 		return err == nil
 	}, 5*time.Second, 10*time.Millisecond)
+	require.Eventually(t, func() bool {
+		outLog, _ := os.ReadFile(stdout.Name())
+		errLog, _ := os.ReadFile(stderr.Name())
+		return strings.Contains(string(outLog), "starting-out\n") && strings.Contains(string(errLog), "starting-err\n")
+	}, 2*time.Second, 10*time.Millisecond, "foreground activation must forward both streams before release")
 	require.NoError(t, syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL))
 	_ = cmd.Wait()
 
@@ -110,6 +127,22 @@ printf '%s\n' "$COMIN_STATUS" > "${0%/*}/hook-$COMIN_GENERATION"
 	require.Equal(t, dpl.Uuid, resumed.Uuid)
 	d.Submit(&protobuf.Generation{Uuid: "next", OutPath: "/next"}, "test", true, "")
 	require.Never(t, func() bool { return len(d.DeploymentDoneCh) != 0 }, 150*time.Millisecond, 10*time.Millisecond)
+	nextEvent := func() *protobuf.Event {
+		t.Helper()
+		require.Eventually(t, func() bool { return len(events) != 0 }, 2*time.Second, 10*time.Millisecond)
+		return <-events
+	}
+	require.NotNil(t, nextEvent().GetLog().GetOpen())
+	live := map[string]string{}
+	for range 2 {
+		line := nextEvent().GetLog().GetLine()
+		live[line.GetSource()] = line.GetMsg()
+	}
+	require.Equal(t, map[string]string{"stdout": "starting-out", "stderr": "starting-err"}, live)
+	write("proceed", "")
+	line := nextEvent().GetLog().GetLine()
+	require.Equal(t, "stderr", line.GetSource())
+	require.Equal(t, "continuing-err", line.GetMsg())
 	write("release", "")
 	done := func() *protobuf.Deployment {
 		t.Helper()
@@ -122,12 +155,12 @@ printf '%s\n' "$COMIN_STATUS" > "${0%/*}/hook-$COMIN_GENERATION"
 	require.Equal(t, "profile-7-link", finished.ProfilePath)
 	require.False(t, finished.RestartComin.GetValue())
 	require.Equal(t, "next", done().Generation.Uuid)
-	require.Eventually(t, func() bool { return len(events) == 5 }, 5*time.Second, 10*time.Millisecond)
-	require.NotNil(t, (<-events).GetLog().GetOpen())
-	require.Equal(t, "activation-completed", (<-events).GetLog().GetLine().GetMsg())
-	require.NotNil(t, (<-events).GetLog().GetClose())
-	require.Equal(t, dpl.Uuid, (<-events).GetDeploymentFinishedType().GetDeployment().GetUuid())
-	require.Equal(t, "next", (<-events).GetDeploymentStartedType().GetDeployment().GetGeneration().GetUuid())
+	line = nextEvent().GetLog().GetLine()
+	require.Equal(t, "stderr", line.GetSource())
+	require.Equal(t, "activation-completed", line.GetMsg())
+	require.NotNil(t, nextEvent().GetLog().GetClose())
+	require.Equal(t, dpl.Uuid, nextEvent().GetDeploymentFinishedType().GetDeployment().GetUuid())
+	require.Equal(t, "next", nextEvent().GetDeploymentStartedType().GetDeployment().GetGeneration().GetUuid())
 	for file, want := range map[string]string{"started": cwd + "\n", "hook-fixture": "done\n"} {
 		b, err := os.ReadFile(filepath.Join(out, file))
 		require.NoError(t, err)
@@ -136,16 +169,17 @@ printf '%s\n' "$COMIN_STATUS" > "${0%/*}/hook-$COMIN_GENERATION"
 }
 
 func TestDarwinActivationReportsNonzeroExit(t *testing.T) {
-	if runtime.GOOS != "darwin" {
-		t.Skip("tests Darwin activation")
-	}
 	out := t.TempDir()
 	script := filepath.Join(out, "activate")
 	require.NoError(t, os.WriteFile(script, []byte("#!/bin/sh\nexit 23\n"), 0700))
 	dir := filepath.Join(out, "darwin-activation")
 	ctx := activation.OpenDarwin(dir).Context(t.Context(), "exit-fixture")
 	require.ErrorContains(t, activation.Run(ctx, script, "profile", io.Discard, io.Discard), `exited with status "23"`)
-	profile, err := activation.OpenDarwin(dir).Resume(io.Discard)
+	profile, err := activation.OpenDarwin(dir).Resume(io.Discard, io.Discard)
 	require.ErrorContains(t, err, `exited with status "23"`)
 	require.Equal(t, "profile", profile)
+	handoff := activation.OpenDarwin(dir)
+	require.NoError(t, os.Remove(filepath.Join(dir, "status")))
+	_, err = handoff.Resume(io.Discard, io.Discard)
+	require.ErrorContains(t, err, "did not record an exit status")
 }
