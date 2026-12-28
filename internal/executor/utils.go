@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/nlewo/comin/internal/activation"
 	"github.com/nlewo/comin/internal/profile"
 	"github.com/sirupsen/logrus"
 )
@@ -245,7 +246,7 @@ func cominUnitFileHashDarwin() string {
 
 func switchToConfiguration(operation string, outPath string, dryRun bool, systemAttr string, stdout, stderr io.WriteCloser) error {
 	if systemAttr == "darwinConfigurations" {
-		return switchToConfigurationDarwin(operation, outPath, dryRun, stdout, stderr)
+		return switchToConfigurationDarwin(context.Background(), outPath, "", dryRun, stdout, stderr)
 	}
 	return switchToConfigurationLinux(operation, outPath, dryRun, stdout, stderr)
 }
@@ -267,7 +268,7 @@ func switchToConfigurationLinux(operation string, outPath string, dryRun bool, s
 	return nil
 }
 
-func switchToConfigurationDarwin(operation string, outPath string, dryRun bool, stdout, stderr io.WriteCloser) error {
+func switchToConfigurationDarwin(ctx context.Context, outPath, profilePath string, dryRun bool, stdout, stderr io.WriteCloser) error {
 	activateUserExe := filepath.Join(outPath, "activate-user")
 	activateExe := filepath.Join(outPath, "activate")
 
@@ -289,9 +290,8 @@ func switchToConfigurationDarwin(operation string, outPath string, dryRun bool, 
 
 	logrus.Infof("nix: activating system environment: '%s'", activateExe)
 	cmd := exec.Command(activateExe)
-	cmd.Stdout = stdout
-	cmd.Stderr = stderr
-	if err := cmd.Run(); err != nil {
+	cmd.Stdout, cmd.Stderr = stdout, stderr
+	if err := activation.Run(ctx, cmd, profilePath); err != nil {
 		return fmt.Errorf("system activation command %s fails with %s", activateExe, err)
 	}
 
@@ -352,7 +352,7 @@ func deployDarwin(ctx context.Context, outPath, operation string, profilePaths [
 			return
 		}
 	}
-	if err = switchToConfigurationDarwin(operation, outPath, false, stdout, stderr); err != nil {
+	if err = switchToConfigurationDarwin(ctx, outPath, profilePath, false, stdout, stderr); err != nil {
 		return
 	}
 

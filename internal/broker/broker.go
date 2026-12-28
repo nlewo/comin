@@ -135,6 +135,7 @@ func (b *Broker) GetLogger(obj, objUuid string) (stdout, stderr io.WriteCloser) 
 
 	go func() {
 		defer wg.Done()
+		defer stdoutR.Close() //nolint:errcheck
 		logrus.Debug("broker: starting to scan stdout")
 		scanner := bufio.NewScanner(stdoutR)
 		for scanner.Scan() {
@@ -163,6 +164,7 @@ func (b *Broker) GetLogger(obj, objUuid string) (stdout, stderr io.WriteCloser) 
 
 	go func() {
 		defer wg.Done()
+		defer stderrR.Close() //nolint:errcheck
 		logrus.Debug("broker: starting to scan stderr")
 		scanner := bufio.NewScanner(stderrR)
 		for scanner.Scan() {

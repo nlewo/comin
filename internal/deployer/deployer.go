@@ -7,16 +7,15 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
-	"time"
 
 	"github.com/dustin/go-humanize"
+	"github.com/nlewo/comin/internal/activation"
 	"github.com/nlewo/comin/internal/broker"
 	"github.com/nlewo/comin/internal/store"
 	"github.com/nlewo/comin/internal/types"
 	"github.com/nlewo/comin/internal/utils"
 	"github.com/nlewo/comin/pkg/protobuf"
 	"github.com/sirupsen/logrus"
-	"google.golang.org/protobuf/types/known/timestamppb"
 	"google.golang.org/protobuf/types/known/wrapperspb"
 )
 
@@ -42,6 +41,7 @@ type Deployer struct {
 	Reason                string
 	generationAvailableCh chan struct{}
 	postDeploymentCommand string
+	DarwinActivation      activation.Darwin
 
 	isSuspended atomic.Bool
 	resumeCh    chan struct{}
@@ -204,10 +204,18 @@ func (d *Deployer) Submit(generation *protobuf.Generation, operation string, for
 
 func (d *Deployer) Run(ctx context.Context) {
 	go func() {
+		// Resume before dequeuing work, without blocking the API during startup.
+		if d.DarwinActivation != "" {
+			for _, pending := range d.store.DeploymentList() {
+				if pending.Status == store.StatusToString(store.Running) {
+					d.deployment.Store(pending)
+					d.isDeploying.Store(true)
+					d.deploy(ctx, pending, "", "", true)
+					break
+				}
+			}
+		}
 		for {
-			var cominNeedRestart bool
-			var profilePath string
-			var err error
 			<-d.generationAvailableCh
 
 			if d.isSuspended.Load() {
@@ -224,7 +232,6 @@ func (d *Deployer) Run(ctx context.Context) {
 			logrus.Infof("deployer: deploying generation %s with the submitted operation %s", g.Uuid, operationSubmitted)
 			booted, current := utils.GetBootedAndCurrentStorepaths()
 			dpl := d.store.NewDeployment(g, operationSubmitted, d.Reason, booted, current)
-			operationComputed := dpl.Operation
 			d.mu.Lock()
 			d.deployment.Store(dpl)
 			d.isDeploying.Store(true)
@@ -233,39 +240,39 @@ func (d *Deployer) Run(ctx context.Context) {
 				logrus.Errorf("deployer: could not update the deployment %s in the store", dpl.Uuid)
 				continue
 			}
-			if operationComputed != types.OperationNull {
-				profilePaths := d.store.GetDeploymentProfilePaths()
-				stdout, stderr := d.broker.GetLogger("deployment", g.Uuid)
-				cominNeedRestart, profilePath, err = d.deployerFunc(
-					ctx,
-					g.OutPath,
-					operationComputed,
-					profilePaths,
-					stdout,
-					stderr,
-				)
-				// We close the writers to stop associated goroutines
-				_ = stdout.Close()
-				_ = stderr.Close()
-			}
-			deployment := d.Deployment()
-			deployment.EndedAt = timestamppb.New(time.Now().UTC())
-			if err := d.store.DeploymentFinished(dpl.Uuid, err, cominNeedRestart, profilePath, booted, current); err != nil {
-				logrus.Errorf("deployer: could not update the deployment %s in the store", dpl.Uuid)
-				continue
-			}
-			cmd := d.postDeploymentCommand
-			if cmd != "" {
-				// TODO: we should also log these outputs
-				_, err = utils.RunPostCommand(cmd, "deploy", deployment.Generation, deployment.Status, deployment.ErrorMsg)
-				if err != nil {
-					logrus.Errorf("deployer: deploying generation %s, post deployment command [%s] failed %v", g.Uuid, cmd, err)
-				}
-			}
-
-			d.isDeploying.Store(false)
-			d.deployment.Store(deployment)
-			d.DeploymentDoneCh <- d.Deployment()
+			d.deploy(ctx, dpl, booted, current, false)
 		}
 	}()
+}
+
+func (d *Deployer) deploy(ctx context.Context, dpl *protobuf.Deployment, booted, current string, recovering bool) {
+	var restart bool
+	var profilePath string
+	var err error
+	if recovering || dpl.Operation != types.OperationNull {
+		stdout, stderr := d.broker.GetLogger("deployment", dpl.Generation.Uuid)
+		if recovering {
+			logrus.Infof("deployer: recovering Darwin activation for deployment %s", dpl.Uuid)
+			profilePath, err = d.DarwinActivation.Resume(dpl.Uuid, stdout)
+			booted, current = utils.GetBootedAndCurrentStorepaths()
+		} else {
+			restart, profilePath, err = d.deployerFunc(d.DarwinActivation.Context(ctx, dpl.Uuid), dpl.Generation.OutPath, dpl.Operation, d.store.GetDeploymentProfilePaths(), stdout, stderr)
+		}
+		_ = stdout.Close()
+		_ = stderr.Close()
+	}
+
+	if err := d.store.DeploymentFinished(dpl.Uuid, err, restart, profilePath, booted, current); err != nil {
+		logrus.Errorf("deployer: could not update the deployment %s in the store", dpl.Uuid)
+		return
+	}
+	if cmd := d.postDeploymentCommand; cmd != "" {
+		// TODO: we should also log these outputs
+		if _, err := utils.RunPostCommand(cmd, "deploy", dpl.Generation, dpl.Status, dpl.ErrorMsg); err != nil {
+			logrus.Errorf("deployer: deploying generation %s, post deployment command [%s] failed %v", dpl.Generation.Uuid, cmd, err)
+		}
+	}
+	d.deployment.Store(dpl)
+	d.isDeploying.Store(false)
+	d.DeploymentDoneCh <- dpl
 }
