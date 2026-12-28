@@ -361,15 +361,18 @@ func (b *Builder) Eval(ctx context.Context, generation *protobuf.Generation) err
 
 // Suspend only suspends the build. If an evaluation is running, it won't be stopped.
 func (b *Builder) Suspend() error {
+	b.mu.Lock()
 	if b.isSuspended {
+		b.mu.Unlock()
 		return fmt.Errorf("the builder is already suspended")
 	}
+	// Set this before stopping the build: a build submitted while
+	// the running one stops has to wait for Resume.
+	b.isSuspended = true
+	b.mu.Unlock()
+
 	b.stopBuild()
 	logrus.Infof("builder: builder is suspended")
-
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	b.isSuspended = true
 	return nil
 }
 

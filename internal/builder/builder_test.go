@@ -553,3 +553,57 @@ func TestBuilderDoesNotRetryWhenCancelled(t *testing.T) {
 
 	assert.False(t, retryScheduled, "build retry should NOT be scheduled when build is cancelled, but it was")
 }
+
+// slowStopExecutorMock has builds which, once canceled, only end when released.
+type slowStopExecutorMock struct {
+	ExecutorMock
+	canceled chan struct{}
+	release  chan struct{}
+}
+
+func (n slowStopExecutorMock) Build(ctx context.Context, drvPath string, stdout, stderr io.WriteCloser) error {
+	<-ctx.Done()
+	n.canceled <- struct{}{}
+	<-n.release
+	return ctx.Err()
+}
+
+// The manager submits builds from another goroutine than the one which
+// suspends: the suspension has to hold while the running build is stopping.
+func TestBuilderSuspendHoldsWhileTheBuildStops(t *testing.T) {
+	tmp := t.TempDir()
+	bk := broker.New()
+	bk.Start()
+	s, err := store.New(bk, tmp+"/state.json", tmp+"/gcroots", 1, 1, 1, 1)
+	assert.Nil(t, err)
+	eMock := slowStopExecutorMock{
+		ExecutorMock: NewExecutorMock(false),
+		canceled:     make(chan struct{}),
+		release:      make(chan struct{}),
+	}
+	b := New(s, eMock, bk, "", "", "", "", false, time.Hour, time.Hour, 0, time.Hour, "")
+	generation := s.NewGeneration("", "", "", &protobuf.GitRepositoryStatus{}, 0)
+	assert.Nil(t, b.Eval(t.Context(), &generation))
+	eMock.evalDone <- struct{}{}
+	gUUID := <-b.EvaluationDone
+	b.SubmitBuild(t.Context(), gUUID)
+
+	suspended := make(chan error)
+	go func() { suspended <- b.Suspend() }()
+	<-eMock.canceled
+	assert.True(t, b.State().IsSuspended.GetValue(), "the builder accepts builds while it is suspending")
+
+	eMock.release <- struct{}{}
+	assert.Nil(t, <-suspended)
+	b.SubmitBuild(t.Context(), gUUID)
+	assert.False(t, b.State().IsBuilding.GetValue())
+
+	// The stopped build starts again on resume
+	assert.Nil(t, b.Resume(t.Context()))
+	assert.True(t, b.State().IsBuilding.GetValue())
+	stopped := make(chan struct{})
+	go func() { b.Stop(); close(stopped) }()
+	<-eMock.canceled
+	eMock.release <- struct{}{}
+	<-stopped
+}
