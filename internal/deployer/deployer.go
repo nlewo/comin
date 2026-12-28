@@ -203,19 +203,26 @@ func (d *Deployer) Submit(generation *protobuf.Generation, operation string, for
 }
 
 func (d *Deployer) Run(ctx context.Context) {
+	last := d.Deployment()
+	recovering := d.DarwinActivation.UUID != "" && last.GetStatus() == store.StatusToString(store.Running) && last.GetUuid() == d.DarwinActivation.UUID
+	if recovering {
+		d.isDeploying.Store(true)
+	}
 	go func() {
-		// Resume before dequeuing work, without blocking the API during startup.
-		if d.DarwinActivation != "" {
-			for _, pending := range d.store.DeploymentList() {
-				if pending.Status == store.StatusToString(store.Running) {
-					d.deployment.Store(pending)
-					d.isDeploying.Store(true)
-					d.deploy(ctx, pending, "", "", true)
-					break
-				}
-			}
+		if recovering {
+			logrus.Infof("deployer: recovering Darwin activation for deployment %s", last.Uuid)
+			stdout, stderr := d.broker.GetLogger("deployment", last.Generation.Uuid)
+			profilePath, err := d.DarwinActivation.Resume(stdout)
+			_ = stdout.Close()
+			_ = stderr.Close()
+			booted, current := utils.GetBootedAndCurrentStorepaths()
+			// This is already the replacement daemon; do not request another restart.
+			d.finish(last, err, false, profilePath, booted, current)
 		}
 		for {
+			var cominNeedRestart bool
+			var profilePath string
+			var err error
 			<-d.generationAvailableCh
 
 			if d.isSuspended.Load() {
@@ -232,6 +239,7 @@ func (d *Deployer) Run(ctx context.Context) {
 			logrus.Infof("deployer: deploying generation %s with the submitted operation %s", g.Uuid, operationSubmitted)
 			booted, current := utils.GetBootedAndCurrentStorepaths()
 			dpl := d.store.NewDeployment(g, operationSubmitted, d.Reason, booted, current)
+			operationComputed := dpl.Operation
 			d.mu.Lock()
 			d.deployment.Store(dpl)
 			d.isDeploying.Store(true)
@@ -240,29 +248,28 @@ func (d *Deployer) Run(ctx context.Context) {
 				logrus.Errorf("deployer: could not update the deployment %s in the store", dpl.Uuid)
 				continue
 			}
-			d.deploy(ctx, dpl, booted, current, false)
+			if operationComputed != types.OperationNull {
+				profilePaths := d.store.GetDeploymentProfilePaths()
+				stdout, stderr := d.broker.GetLogger("deployment", g.Uuid)
+				cominNeedRestart, profilePath, err = d.deployerFunc(
+					d.DarwinActivation.Context(ctx, dpl.Uuid),
+					g.OutPath,
+					operationComputed,
+					profilePaths,
+					stdout,
+					stderr,
+				)
+				// We close the writers to stop associated goroutines
+				_ = stdout.Close()
+				_ = stderr.Close()
+			}
+			d.finish(dpl, err, cominNeedRestart, profilePath, booted, current)
 		}
 	}()
 }
 
-func (d *Deployer) deploy(ctx context.Context, dpl *protobuf.Deployment, booted, current string, recovering bool) {
-	var restart bool
-	var profilePath string
-	var err error
-	if recovering || dpl.Operation != types.OperationNull {
-		stdout, stderr := d.broker.GetLogger("deployment", dpl.Generation.Uuid)
-		if recovering {
-			logrus.Infof("deployer: recovering Darwin activation for deployment %s", dpl.Uuid)
-			profilePath, err = d.DarwinActivation.Resume(dpl.Uuid, stdout)
-			booted, current = utils.GetBootedAndCurrentStorepaths()
-		} else {
-			restart, profilePath, err = d.deployerFunc(d.DarwinActivation.Context(ctx, dpl.Uuid), dpl.Generation.OutPath, dpl.Operation, d.store.GetDeploymentProfilePaths(), stdout, stderr)
-		}
-		_ = stdout.Close()
-		_ = stderr.Close()
-	}
-
-	if err := d.store.DeploymentFinished(dpl.Uuid, err, restart, profilePath, booted, current); err != nil {
+func (d *Deployer) finish(dpl *protobuf.Deployment, deploymentErr error, restart bool, profilePath, booted, current string) {
+	if err := d.store.DeploymentFinished(dpl.Uuid, deploymentErr, restart, profilePath, booted, current); err != nil {
 		logrus.Errorf("deployer: could not update the deployment %s in the store", dpl.Uuid)
 		return
 	}
@@ -272,7 +279,7 @@ func (d *Deployer) deploy(ctx context.Context, dpl *protobuf.Deployment, booted,
 			logrus.Errorf("deployer: deploying generation %s, post deployment command [%s] failed %v", dpl.Generation.Uuid, cmd, err)
 		}
 	}
-	d.deployment.Store(dpl)
 	d.isDeploying.Store(false)
+	d.deployment.Store(dpl)
 	d.DeploymentDoneCh <- dpl
 }

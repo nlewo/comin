@@ -16,6 +16,7 @@ import (
 	"github.com/nlewo/comin/internal/deployer"
 	"github.com/nlewo/comin/internal/store"
 	"github.com/nlewo/comin/pkg/protobuf"
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
@@ -25,22 +26,30 @@ func TestDarwinActivationSurvivesDaemonExit(t *testing.T) {
 	}
 	if len(os.Args) == 6 && os.Args[3] == "--activate-fixture" {
 		out := os.Args[4]
-		handoff := activation.Darwin(filepath.Join(out, "darwin-activation"))
+		handoff := activation.OpenDarwin(filepath.Join(out, "darwin-activation"))
 		ctx := handoff.Context(t.Context(), os.Args[5])
 		require.NoError(t, switchToConfigurationDarwin(ctx, out, "profile-7-link", false, os.Stdout, os.Stderr))
 		return
 	}
-	out := t.TempDir()
+	out := filepath.Join(t.TempDir(), "activation fixture")
+	require.NoError(t, os.Mkdir(out, 0700))
+	cwd, err := filepath.EvalSymlinks(t.TempDir())
+	require.NoError(t, err)
 	write := func(name, content string) {
 		t.Helper()
 		require.NoError(t, os.WriteFile(filepath.Join(out, name), []byte(content), 0700))
 	}
 	write("activate", `#!/bin/sh
 set -e
-cd "${0%/*}"
+dir=${0%/*}
 if ( : <&3 ) 2>/dev/null; then exit 89; fi
-printf . >> started
-while [ ! -e release ]; do /bin/sleep 0.02; done
+pwd -P >> "$dir/started"
+i=0
+until [ -e "$dir/release" ]; do
+  [ "$i" -lt 500 ] && [ -d "$dir" ] || exit 90
+  /bin/sleep 0.02
+  i=$((i+1))
+done
 echo activation-completed >&2
 `)
 	write("hook", `#!/bin/sh
@@ -58,6 +67,7 @@ printf '%s\n' "$COMIN_STATUS" > "${0%/*}/hook-$COMIN_GENERATION"
 	dpl := s.NewDeployment(&protobuf.Generation{Uuid: "fixture", OutPath: out}, "test", "", "", "")
 	require.NoError(t, s.DeploymentStarted(dpl.Uuid, "", ""))
 	cmd := exec.Command(os.Args[0], "-test.run=^TestDarwinActivationSurvivesDaemonExit$", "--", "--activate-fixture", out, dpl.Uuid)
+	cmd.Dir = cwd
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
 	require.NoError(t, cmd.Start())
@@ -75,9 +85,9 @@ printf '%s\n' "$COMIN_STATUS" > "${0%/*}/hook-$COMIN_GENERATION"
 	require.NoError(t, syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL))
 	_ = cmd.Wait()
 
-	handoff := activation.Darwin(filepath.Join(out, "darwin-activation"))
+	handoff := activation.OpenDarwin(filepath.Join(out, "darwin-activation"))
 	s = newStore()
-	require.NoError(t, s.LoadResuming(handoff.PendingUUID()))
+	require.NoError(t, s.LoadResuming(handoff.UUID))
 	_, last := s.LastDeployment()
 	require.Equal(t, dpl.Uuid, last.Uuid)
 	require.Equal(t, "running", last.Status)
@@ -86,7 +96,11 @@ printf '%s\n' "$COMIN_STATUS" > "${0%/*}/hook-$COMIN_GENERATION"
 		return false, "", nil
 	}, last, filepath.Join(out, "hook"), bk)
 	d.DarwinActivation = handoff
+	maxProcs := runtime.GOMAXPROCS(1)
 	d.Run(t.Context())
+	isDeploying := d.IsDeploying()
+	runtime.GOMAXPROCS(maxProcs)
+	assert.True(t, isDeploying, "recovery must be visible when Run returns")
 	d.Submit(&protobuf.Generation{Uuid: "next", OutPath: "/next"}, "test", true, "")
 	require.Never(t, func() bool { return len(d.DeploymentDoneCh) != 0 }, 150*time.Millisecond, 10*time.Millisecond)
 	write("release", "")
@@ -103,9 +117,24 @@ printf '%s\n' "$COMIN_STATUS" > "${0%/*}/hook-$COMIN_GENERATION"
 	require.Equal(t, "next", done().Generation.Uuid)
 	require.Eventually(t, func() bool { return len(logs) != 0 }, 5*time.Second, 10*time.Millisecond)
 	require.Equal(t, "activation-completed", (<-logs).GetLog().GetLine().Msg)
-	for file, want := range map[string]string{"started": ".", "hook-fixture": "done\n"} {
+	for file, want := range map[string]string{"started": cwd + "\n", "hook-fixture": "done\n"} {
 		b, err := os.ReadFile(filepath.Join(out, file))
 		require.NoError(t, err)
-		require.Equal(t, want, string(b))
+		assert.Equal(t, want, string(b), file)
 	}
+}
+
+func TestDarwinActivationReportsNonzeroExit(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("tests Darwin activation")
+	}
+	out := t.TempDir()
+	script := filepath.Join(out, "activate")
+	require.NoError(t, os.WriteFile(script, []byte("#!/bin/sh\nexit 23\n"), 0700))
+	dir := filepath.Join(out, "darwin-activation")
+	ctx := activation.OpenDarwin(dir).Context(t.Context(), "exit-fixture")
+	require.ErrorContains(t, activation.Run(ctx, script, "profile", io.Discard, io.Discard), `exited with status "23"`)
+	profile, err := activation.OpenDarwin(dir).Resume(io.Discard)
+	require.ErrorContains(t, err, `exited with status "23"`)
+	require.Equal(t, "profile", profile)
 }

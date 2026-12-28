@@ -289,9 +289,7 @@ func switchToConfigurationDarwin(ctx context.Context, outPath, profilePath strin
 	}
 
 	logrus.Infof("nix: activating system environment: '%s'", activateExe)
-	cmd := exec.Command(activateExe)
-	cmd.Stdout, cmd.Stderr = stdout, stderr
-	if err := activation.Run(ctx, cmd, profilePath); err != nil {
+	if err := activation.Run(ctx, activateExe, profilePath, stdout, stderr); err != nil {
 		return fmt.Errorf("system activation command %s fails with %s", activateExe, err)
 	}
 

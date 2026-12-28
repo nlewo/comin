@@ -193,13 +193,9 @@ func (s *Store) LoadResuming(resumeUUID string) (err error) {
 // A detached Darwin activation may still be in progress. This is not thread safe.
 func (s *Store) failInterruptedDeployments(uuid string) {
 	for _, d := range s.persisted.Deployments {
-		switch StringToStatus(d.Status) {
-		case Done, Failed:
+		status := StringToStatus(d.Status)
+		if status == Done || status == Failed || (status == Running && uuid != "" && d.Uuid == uuid) {
 			continue
-		case Running:
-			if uuid != "" && d.Uuid == uuid {
-				continue
-			}
 		}
 		logrus.Infof("store: the deployment %s was %s when comin stopped: it is marked as failed", d.Uuid, d.Status)
 		d.Status = StatusToString(Failed)

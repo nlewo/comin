@@ -87,9 +87,9 @@ var runCmd = &cobra.Command{
 		}
 		var handoff activation.Darwin
 		if runtime.GOOS == "darwin" && cfg.RepositoryType == "flake" {
-			handoff = activation.Darwin(path.Join(cfg.StateDir, "darwin-activation"))
+			handoff = activation.OpenDarwin(path.Join(cfg.StateDir, "darwin-activation"))
 		}
-		if err := store.LoadResuming(handoff.PendingUUID()); err != nil {
+		if err := store.LoadResuming(handoff.UUID); err != nil {
 			logrus.Errorf("Ignoring the state file %s because of the loading error: %s", storeFilename, err)
 		}
 		metrics.SetBuildInfo(cmd.Version)
