@@ -70,6 +70,7 @@ printf activation-completed >&2
 	require.NoError(t, s.DeploymentStarted(dpl.Uuid, "", ""))
 	// The handoff UUID need not be the most recent by wall clock time.
 	newer := s.NewDeployment(&protobuf.Generation{Uuid: "newer", OutPath: "/newer"}, "test", "", "", "")
+	require.NoError(t, s.DeploymentStarted(newer.Uuid, "", ""))
 	cmd := exec.Command(os.Args[0], "-test.run=^TestDarwinActivationSurvivesDaemonExit$", "--", "--activate-fixture", out, dpl.Uuid)
 	cmd.Dir = cwd
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
@@ -178,8 +179,23 @@ func TestDarwinActivationReportsNonzeroExit(t *testing.T) {
 	profile, err := activation.OpenDarwin(dir).Resume(io.Discard, io.Discard)
 	require.ErrorContains(t, err, `exited with status "23"`)
 	require.Equal(t, "profile", profile)
+	record := filepath.Join(dir, "record")
+	header := "exit-fixture\nprofile\n"
+	contents, err := os.ReadFile(record)
+	require.NoError(t, err)
+	require.Equal(t, header+"23\n", string(contents))
 	handoff := activation.OpenDarwin(dir)
-	require.NoError(t, os.Remove(filepath.Join(dir, "status")))
-	_, err = handoff.Resume(io.Discard, io.Discard)
-	require.ErrorContains(t, err, "did not record an exit status")
+	for _, tc := range []struct{ contents, message string }{
+		{header, "did not record a complete exit status"},
+		{header + "0", "did not record a complete exit status"},
+		{"other-fixture\nprofile\n0\n", "does not match deployment"},
+		{"exit-fixture\nother-profile\n0\n", "does not match deployment"},
+	} {
+		require.NoError(t, os.WriteFile(record, []byte(tc.contents), 0600))
+		profile, err := handoff.Resume(io.Discard, io.Discard)
+		require.ErrorContains(t, err, tc.message)
+		require.Equal(t, "profile", profile)
+	}
+	require.NoError(t, os.WriteFile(record, []byte("exit-fixture\nprofile"), 0600))
+	require.Empty(t, activation.OpenDarwin(dir).UUID)
 }

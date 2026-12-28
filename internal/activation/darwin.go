@@ -1,161 +1,156 @@
-// Package activation handles the Darwin system activation that can outlive Comin.
+// Package activation handles Darwin system activation that can outlive Comin.
 package activation
 
 import (
 	"context"
-	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
-	"sync"
 	"syscall"
 	"time"
-
-	"github.com/sirupsen/logrus"
 )
 
-// Darwin holds the private activation directory and its pending record at startup.
+// Darwin holds the private activation directory and the pending deployment at startup.
 type Darwin struct {
-	dir           string
-	UUID, Profile string
+	dir, profile string
+	UUID         string
 }
 
-type handoff struct{ dir, uuid string }
 type handoffKey struct{}
 
 func OpenDarwin(dir string) Darwin {
-	d := Darwin{dir: dir}
-	if b, err := os.ReadFile(d.path("pending.json")); err == nil && json.Unmarshal(b, &d) != nil {
+	b, _ := os.ReadFile(filepath.Join(dir, "record"))
+	uuid, rest, _ := strings.Cut(string(b), "\n")
+	profile, _, complete := strings.Cut(rest, "\n")
+	if !complete {
 		return Darwin{dir: dir}
 	}
-	return d
+	return Darwin{dir: dir, profile: profile, UUID: uuid}
 }
 
 func (d Darwin) Context(ctx context.Context, uuid string) context.Context {
 	if d.dir == "" {
 		return ctx
 	}
-	return context.WithValue(ctx, handoffKey{}, handoff{d.dir, uuid})
+	d.UUID = uuid
+	return context.WithValue(ctx, handoffKey{}, d)
 }
 
 func Run(ctx context.Context, executable, profile string, stdout, stderr io.Writer) error {
-	if h, ok := ctx.Value(handoffKey{}).(handoff); ok {
-		return (Darwin{h.dir, h.uuid, profile}).run(executable, stdout, stderr)
+	d, ok := ctx.Value(handoffKey{}).(Darwin)
+	if !ok {
+		cmd := exec.Command(executable)
+		cmd.Stdout, cmd.Stderr = stdout, stderr
+		return cmd.Run()
 	}
-	cmd := exec.Command(executable)
-	cmd.Stdout, cmd.Stderr = stdout, stderr
-	return cmd.Run()
+	d.profile = profile
+	cmd, err := d.start(executable)
+	if err != nil {
+		return err
+	}
+	defer cmd.Wait() //nolint:errcheck // The record carries the activation's exit status.
+	return d.follow(stdout, stderr)
 }
 
 func (d Darwin) path(name string) string { return filepath.Join(d.dir, name) }
+func (d Darwin) header() string          { return d.UUID + "\n" + d.profile + "\n" }
+
+func (d Darwin) start(executable string) (*exec.Cmd, error) {
+	if err := os.MkdirAll(d.dir, 0700); err != nil {
+		return nil, err
+	}
+	record, err := os.OpenFile(d.path("record"), os.O_WRONLY|os.O_CREATE|os.O_APPEND, 0600)
+	if err != nil {
+		return nil, err
+	}
+	// Close, never unlock explicitly: the worker inherits this open file description.
+	defer record.Close() //nolint:errcheck
+	if err := flock(record, syscall.LOCK_EX); err != nil {
+		return nil, err
+	}
+	for _, name := range []string{"stdout", "stderr"} {
+		// Unlink rather than truncate: old descendants may still write to their files.
+		if err := os.Remove(d.path(name)); err != nil && !os.IsNotExist(err) {
+			return nil, err
+		}
+		if err := os.WriteFile(d.path(name), nil, 0600); err != nil {
+			return nil, err
+		}
+	}
+	if err := record.Truncate(0); err != nil {
+		return nil, err
+	}
+	if _, err := record.WriteString(d.header()); err != nil {
+		return nil, err
+	}
+	cmd := exec.Command("/bin/sh", "-c", `exec >>"$2/stdout" 2>>"$2/stderr"
+"$1" 3>&-
+printf '%s\n' "$?" >&3`, "comin-activate", executable, d.dir)
+	cmd.ExtraFiles = []*os.File{record}
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	return cmd, cmd.Start()
+}
+
+func flock(file *os.File, flags int) error {
+	for {
+		if err := syscall.Flock(int(file.Fd()), flags); err != syscall.EINTR {
+			return err
+		}
+	}
+}
 
 func (d Darwin) Resume(stdout, stderr io.Writer) (string, error) {
-	return d.Profile, d.run("", stdout, stderr)
+	return d.profile, d.follow(stdout, stderr)
 }
 
-// With an empty executable, follow the previous daemon's worker until it releases the lock.
-func (d Darwin) run(executable string, stdout, stderr io.Writer) error {
-	if err := os.MkdirAll(d.dir, 0700); err != nil {
-		return err
-	}
-	lock, err := os.OpenFile(d.path("lock"), os.O_CREATE|os.O_RDWR, 0600)
+func (d Darwin) follow(stdout, stderr io.Writer) error {
+	record, err := os.Open(d.path("record"))
 	if err != nil {
 		return err
 	}
-	// Close only: unlocking would also unlock the shell's inherited descriptor.
-	defer lock.Close() //nolint:errcheck
-	if executable == "" {
-		return d.follow(stdout, stderr, func() error { return lockExclusive(lock) })
-	}
-	if err := lockExclusive(lock); err != nil {
-		return err
-	}
-	// Unlink logs instead of truncating: descendants may still hold the old files open.
-	for _, name := range []string{"status", "stdout", "stderr"} {
-		if err := os.Remove(d.path(name)); err != nil && !errors.Is(err, os.ErrNotExist) {
-			return err
-		}
-		if name != "status" {
-			if err := os.WriteFile(d.path(name), nil, 0600); err != nil {
-				return err
-			}
+	defer record.Close() //nolint:errcheck
+	tails := map[*os.File]io.Writer{}
+	for name, dst := range map[string]io.Writer{"stdout": stdout, "stderr": stderr} {
+		if file, err := os.Open(d.path(name)); err == nil {
+			defer file.Close() //nolint:errcheck
+			tails[file] = dst
 		}
 	}
-	b, _ := json.Marshal(d) // only the exported strings are written
-	if err := os.WriteFile(d.path("pending.json"), b, 0600); err != nil {
-		return err
-	}
-	// The shell holds fd 3 until it publishes the result; activate and its descendants do not inherit it.
-	worker := exec.Command("/bin/sh", "-c", `exec >>"$2/stdout" 2>>"$2/stderr"
-"$1" 3>&-
-printf '%s\n%s\n' "$?" "$3" >"$2/status.tmp" && PATH=/bin:$PATH exec mv -f "$2/status.tmp" "$2/status"`, "comin-activate", executable, d.dir, d.UUID)
-	worker.ExtraFiles = []*os.File{lock}
-	worker.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-	return d.follow(stdout, stderr, worker.Run)
-}
-
-func lockExclusive(lock *os.File) error {
 	for {
-		if err := syscall.Flock(int(lock.Fd()), syscall.LOCK_EX); err != syscall.EINTR {
-			return err
+		err := flock(record, syscall.LOCK_SH|syscall.LOCK_NB)
+		if err != nil && err != syscall.EWOULDBLOCK {
+			return fmt.Errorf("lock Darwin activation record: %w", err)
 		}
-	}
-}
-
-// Open each stream at byte zero and keep its offset across polls and the final drain.
-func (d Darwin) follow(stdout, stderr io.Writer, wait func() error) error {
-	done := make(chan struct{})
-	var wg sync.WaitGroup
-	for name, writer := range map[string]io.Writer{"stdout": stdout, "stderr": stderr} {
-		wg.Go(func() {
-			f, err := os.Open(d.path(name))
-			if err != nil {
-				logrus.Warnf("Darwin activation: cannot follow %s: %v", name, err)
-				return
-			}
-			defer f.Close() //nolint:errcheck
-			ticker := time.NewTicker(50 * time.Millisecond)
-			defer ticker.Stop()
-			var offset int64
-			for finished := false; ; {
-				// Snapshot the length: descendants may keep writing after the worker exits.
-				info, err := f.Stat()
-				if err != nil {
-					return
-				}
-				if _, err := io.CopyN(writer, f, info.Size()-offset); err != nil || finished {
-					return
-				}
-				offset = info.Size()
-				select {
-				case <-done:
-					finished = true
-				case <-ticker.C:
+		for file, dst := range tails {
+			// Snapshot the length: even the last drain must not chase descendants.
+			offset, seekErr := file.Seek(0, io.SeekCurrent)
+			if st, err := file.Stat(); seekErr == nil && err == nil && st.Size() > offset {
+				if _, err := io.CopyN(dst, file, st.Size()-offset); err != nil {
+					delete(tails, file)
 				}
 			}
-		})
+		}
+		if err == nil {
+			break
+		}
+		time.Sleep(50 * time.Millisecond)
 	}
-	err := wait()
-	close(done)
-	wg.Wait()
-	return errors.Join(err, d.result())
-}
-
-func (d Darwin) result() error {
-	b, err := os.ReadFile(d.path("status"))
+	b, err := io.ReadAll(record)
 	if err != nil {
-		return fmt.Errorf("Darwin activation did not record an exit status: %w", err)
+		return err
 	}
-	code, owner, _ := strings.Cut(string(b), "\n")
-	if owner != d.UUID+"\n" {
-		return fmt.Errorf("Darwin activation result does not match deployment %s", d.UUID)
+	result, matches := strings.CutPrefix(string(b), d.header())
+	if !matches || d.UUID == "" {
+		return fmt.Errorf("Darwin activation record does not match deployment %s", d.UUID)
 	}
-	if code != "0" {
+	if result == "0\n" {
+		return nil
+	}
+	if code, rest, complete := strings.Cut(result, "\n"); complete && code != "" && rest == "" {
 		return fmt.Errorf("Darwin activation exited with status %q", code)
 	}
-	return nil
+	return fmt.Errorf("Darwin activation did not record a complete exit status for %s", d.UUID)
 }
