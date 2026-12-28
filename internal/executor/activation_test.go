@@ -50,10 +50,7 @@ until [ -e "$dir/release" ]; do
   /bin/sleep 0.02
   i=$((i+1))
 done
-echo activation-completed >&2
-`)
-	write("hook", `#!/bin/sh
-printf '%s\n' "$COMIN_STATUS" > "${0%/*}/hook-$COMIN_GENERATION"
+printf activation-completed >&2
 `)
 	bk := broker.New()
 	bk.Start()
@@ -66,6 +63,8 @@ printf '%s\n' "$COMIN_STATUS" > "${0%/*}/hook-$COMIN_GENERATION"
 	s := newStore()
 	dpl := s.NewDeployment(&protobuf.Generation{Uuid: "fixture", OutPath: out}, "test", "", "", "")
 	require.NoError(t, s.DeploymentStarted(dpl.Uuid, "", ""))
+	// The handoff UUID need not be the most recent by wall clock time.
+	newer := s.NewDeployment(&protobuf.Generation{Uuid: "newer", OutPath: "/newer"}, "test", "", "", "")
 	cmd := exec.Command(os.Args[0], "-test.run=^TestDarwinActivationSurvivesDaemonExit$", "--", "--activate-fixture", out, dpl.Uuid)
 	cmd.Dir = cwd
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
@@ -89,18 +88,26 @@ printf '%s\n' "$COMIN_STATUS" > "${0%/*}/hook-$COMIN_GENERATION"
 	s = newStore()
 	require.NoError(t, s.LoadResuming(handoff.UUID))
 	_, last := s.LastDeployment()
-	require.Equal(t, dpl.Uuid, last.Uuid)
-	require.Equal(t, "running", last.Status)
-	logs := bk.SubscribeWithFilter("activation fixture", func(e *protobuf.Event) bool { return e.GetLog().GetLine() != nil })
+	require.Equal(t, newer.Uuid, last.Uuid)
+	require.Equal(t, "failed", last.Status)
+	events := bk.SubscribeWithFilter("activation fixture", func(e *protobuf.Event) bool {
+		return e.GetLog().GetObjectUuid() == "fixture" ||
+			e.GetDeploymentFinishedType().GetDeployment().GetUuid() == dpl.Uuid ||
+			e.GetDeploymentStartedType().GetDeployment().GetGeneration().GetUuid() == "next"
+	})
+	write("hook", `#!/bin/sh
+printf '%s\n' "$COMIN_STATUS" > "${0%/*}/hook-$COMIN_GENERATION"
+`)
 	d := deployer.New(s, func(context.Context, string, string, []string, io.WriteCloser, io.WriteCloser) (bool, string, error) {
 		return false, "", nil
 	}, last, filepath.Join(out, "hook"), bk)
 	d.DarwinActivation = handoff
 	maxProcs := runtime.GOMAXPROCS(1)
 	d.Run(t.Context())
-	isDeploying := d.IsDeploying()
+	isDeploying, resumed := d.IsDeploying(), d.Deployment()
 	runtime.GOMAXPROCS(maxProcs)
-	assert.True(t, isDeploying, "recovery must be visible when Run returns")
+	require.True(t, isDeploying, "recovery must be visible when Run returns")
+	require.Equal(t, dpl.Uuid, resumed.Uuid)
 	d.Submit(&protobuf.Generation{Uuid: "next", OutPath: "/next"}, "test", true, "")
 	require.Never(t, func() bool { return len(d.DeploymentDoneCh) != 0 }, 150*time.Millisecond, 10*time.Millisecond)
 	write("release", "")
@@ -115,8 +122,12 @@ printf '%s\n' "$COMIN_STATUS" > "${0%/*}/hook-$COMIN_GENERATION"
 	require.Equal(t, "profile-7-link", finished.ProfilePath)
 	require.False(t, finished.RestartComin.GetValue())
 	require.Equal(t, "next", done().Generation.Uuid)
-	require.Eventually(t, func() bool { return len(logs) != 0 }, 5*time.Second, 10*time.Millisecond)
-	require.Equal(t, "activation-completed", (<-logs).GetLog().GetLine().Msg)
+	require.Eventually(t, func() bool { return len(events) == 5 }, 5*time.Second, 10*time.Millisecond)
+	require.NotNil(t, (<-events).GetLog().GetOpen())
+	require.Equal(t, "activation-completed", (<-events).GetLog().GetLine().GetMsg())
+	require.NotNil(t, (<-events).GetLog().GetClose())
+	require.Equal(t, dpl.Uuid, (<-events).GetDeploymentFinishedType().GetDeployment().GetUuid())
+	require.Equal(t, "next", (<-events).GetDeploymentStartedType().GetDeployment().GetGeneration().GetUuid())
 	for file, want := range map[string]string{"started": cwd + "\n", "hook-fixture": "done\n"} {
 		b, err := os.ReadFile(filepath.Join(out, file))
 		require.NoError(t, err)

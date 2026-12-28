@@ -203,21 +203,25 @@ func (d *Deployer) Submit(generation *protobuf.Generation, operation string, for
 }
 
 func (d *Deployer) Run(ctx context.Context) {
-	last := d.Deployment()
-	recovering := d.DarwinActivation.UUID != "" && last.GetStatus() == store.StatusToString(store.Running) && last.GetUuid() == d.DarwinActivation.UUID
-	if recovering {
-		d.isDeploying.Store(true)
+	var pending *protobuf.Deployment
+	if uuid := d.DarwinActivation.UUID; uuid != "" {
+		if dpl, err := d.store.GetDeployment(uuid); err == nil && dpl.Status == store.StatusToString(store.Running) {
+			pending = dpl
+			d.mu.Lock()
+			d.deployment.Store(pending)
+			d.isDeploying.Store(true)
+			d.mu.Unlock()
+		}
 	}
 	go func() {
-		if recovering {
-			logrus.Infof("deployer: recovering Darwin activation for deployment %s", last.Uuid)
-			stdout, stderr := d.broker.GetLogger("deployment", last.Generation.Uuid)
+		if pending != nil {
+			logrus.Infof("deployer: recovering Darwin activation for deployment %s", pending.Uuid)
+			stdout, _, finishLog := d.broker.GetDeploymentLogger(pending.Generation.Uuid)
 			profilePath, err := d.DarwinActivation.Resume(stdout)
-			_ = stdout.Close()
-			_ = stderr.Close()
+			finishLog()
 			booted, current := utils.GetBootedAndCurrentStorepaths()
-			// This is already the replacement daemon; do not request another restart.
-			d.finish(last, err, false, profilePath, booted, current)
+			// Use the replacement daemon's configured hook, without requesting another restart.
+			d.finish(pending, err, false, profilePath, booted, current)
 		}
 		for {
 			var cominNeedRestart bool
@@ -250,7 +254,7 @@ func (d *Deployer) Run(ctx context.Context) {
 			}
 			if operationComputed != types.OperationNull {
 				profilePaths := d.store.GetDeploymentProfilePaths()
-				stdout, stderr := d.broker.GetLogger("deployment", g.Uuid)
+				stdout, stderr, finishLog := d.broker.GetDeploymentLogger(g.Uuid)
 				cominNeedRestart, profilePath, err = d.deployerFunc(
 					d.DarwinActivation.Context(ctx, dpl.Uuid),
 					g.OutPath,
@@ -259,9 +263,7 @@ func (d *Deployer) Run(ctx context.Context) {
 					stdout,
 					stderr,
 				)
-				// We close the writers to stop associated goroutines
-				_ = stdout.Close()
-				_ = stderr.Close()
+				finishLog()
 			}
 			d.finish(dpl, err, cominNeedRestart, profilePath, booted, current)
 		}
