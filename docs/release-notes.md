@@ -12,6 +12,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   ```nix
   nixpkgs.overlays = [ comin.overlays.default ];
   ```
+- `comin.unix_socket_group` now defaults to an empty string (no group change) instead of `"users"`. Users must explicitly set the socket group if they want to communicate with the comin agent.
 
 ## [v0.15.0] - 2026-12-15
 

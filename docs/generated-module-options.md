@@ -480,7 +480,7 @@ string
 *Default:*
 
 ```nix
-"users"
+""
 ```
 
 
