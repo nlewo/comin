@@ -42,7 +42,7 @@ in
             Whether to run the comin service.
           '';
         };
-        package = lib.mkPackageOption pkgs "comin" { nullable = true; } // {
+        package = lib.mkPackageOption pkgs "comin" { } // {
           defaultText = "pkgs.comin or comin.packages.\${system}.default or null";
         };
         hostname = mkOption {

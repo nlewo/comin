@@ -53,6 +53,32 @@ This is a basic `flake.nix` example:
 }
 ```
 
+<details>
+<summary>You can also use Comin without flakes!</summary>
+
+```nix
+# You can import a file like this into your configuration.nix
+let
+  comin = builtins.fetchTarball "https://github.com/nlewo/comin/archive/refs/heads/main.tar.gz";
+in
+{
+  imports = [ "${comin}/nix/module.nix" ];
+
+  nixpkgs.overlays = [ (import "${comin}/nix/overlay.nix") ];
+
+  services.comin = {
+    enable = true;
+    remotes = [{
+      name = "origin";
+      url = "https://gitlab.com/your/infra.git";
+      branches.main.name = "main";
+    }];
+  };
+}
+```
+
+</details>
+
 This enables a systemd service, which periodically pulls the `main`
 branch of the repository `https://gitlab.com/your/infra.git` and
 deploys the NixOS configuration corresponding to the machine hostname

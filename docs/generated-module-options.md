@@ -35,7 +35,7 @@ The comin package to use\.
 
 
 *Type:*
-null or package
+package
 
 
 

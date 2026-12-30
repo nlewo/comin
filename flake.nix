@@ -35,11 +35,32 @@
           programs.nixfmt.package = nixpkgsFor.${system}.nixfmt;
         }
       );
+      setDefaultPackage =
+        {
+          config,
+          lib,
+          pkgs,
+          ...
+        }:
+        let
+          cfg = config.services.comin;
+          inherit (pkgs.stdenv.hostPlatform) system;
+        in
+        {
+          assertions = lib.mkIf cfg.enable [
+            {
+              assertion = cfg.package == pkgs.emptyFile -> lib.elem system (lib.attrNames self.packages);
+              message = "comin: ${system} is not supported by the Flake.";
+            }
+          ];
+
+          services.comin.package = lib.mkDefault (
+            pkgs.comin or self.packages."${pkgs.stdenv.hostPlatform.system}".comin or pkgs.emptyFile
+          );
+        };
     in
     {
-      overlays.default = final: prev: {
-        comin = final.callPackage ./nix/package.nix { };
-      };
+      overlays.default = final: prev: import ./nix/overlay.nix final prev;
 
       formatter = forAllSystems (system: treefmtStack.${system}.config.build.wrapper);
 
@@ -58,11 +79,27 @@
           comin = self.packages."${system}".comin;
         };
       });
+
       nixosModules = {
-        comin = nixpkgs.lib.modules.importApply ./nix/module.nix { inherit self; };
+        comin = {
+          imports = [
+            ./nix/module.nix
+            setDefaultPackage
+          ];
+        };
+
         default = self.nixosModules.comin;
       };
-      darwinModules.comin = nixpkgs.lib.modules.importApply ./nix/darwin-module.nix { inherit self; };
+
+      darwinModules = {
+        comin = {
+          imports = [
+            ./nix/darwin-module.nix
+            setDefaultPackage
+          ];
+        };
+      };
+
       devShells = forAllSystems (
         system:
         let
