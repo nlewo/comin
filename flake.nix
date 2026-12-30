@@ -44,8 +44,8 @@
     in
     {
       overlays = {
-        default = import nix/overlay;
-        tools = import nix/overlay/tools.nix;
+        default = import ./nix/overlay;
+        tools = import ./nix/overlay/tools.nix;
       };
 
       formatter = forAllSystems (system: treefmtStack.${system}.config.build.wrapper);
