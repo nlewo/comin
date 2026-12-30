@@ -48,8 +48,10 @@ type Deployer struct {
 	// This is true when the runner is actually suspended. This is
 	// mainly used for testing purpose.
 	runnerIsSuspended atomic.Bool
-	store             *store.Store
-	broker            *broker.Broker
+	// Closed when Run exits so tests can observe shutdown deterministically.
+	doneCh chan struct{}
+	store  *store.Store
+	broker *broker.Broker
 }
 
 func (d *Deployer) State() *protobuf.Deployer {
@@ -125,6 +127,7 @@ func New(store *store.Store, deployFunc DeployFunc, previousDeployment *protobuf
 		broker:                b,
 
 		resumeCh: make(chan struct{}, 1),
+		doneCh:   make(chan struct{}),
 	}
 	deployer.deployment.Store(previousDeployment)
 
@@ -204,6 +207,7 @@ func (d *Deployer) Submit(generation *protobuf.Generation, operation string, for
 
 func (d *Deployer) Run(ctx context.Context) {
 	go func() {
+		defer close(d.doneCh)
 		for {
 			var cominNeedRestart bool
 			var profilePath string
@@ -266,6 +270,9 @@ func (d *Deployer) Run(ctx context.Context) {
 			d.isDeploying.Store(false)
 			d.deployment.Store(deployment)
 			d.DeploymentDoneCh <- d.Deployment()
+			if cominNeedRestart {
+				return
+			}
 		}
 	}()
 }

@@ -2,7 +2,9 @@ package deployer
 
 import (
 	"context"
+	"errors"
 	"io"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -10,6 +12,7 @@ import (
 	"github.com/nlewo/comin/internal/store"
 	"github.com/nlewo/comin/pkg/protobuf"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestDeployerBasic(t *testing.T) {
@@ -328,4 +331,166 @@ func TestDeployAfterRestartWithRunningDeployment(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("timeout waiting for deployment done")
 	}
+}
+
+// TestDeployAfterRestartWithQueuedDeployment checks that when a deployment
+// requires comin to restart itself, a second generation queued meanwhile is not
+// started before exit (which would leave it interrupted, marked failed on load,
+// and skipped as already deployed after the restart).
+func TestDeployAfterRestartWithQueuedDeployment(t *testing.T) {
+	tmp := t.TempDir()
+	ctx1, cancel1 := context.WithCancel(t.Context())
+
+	startedCh := make(chan string, 2)
+	releaseA := make(chan struct{})
+	deployFunc1 := func(ctx context.Context, outPath string, _ string, _ []string, _ io.WriteCloser, _ io.WriteCloser) (bool, string, error) {
+		startedCh <- outPath
+		if outPath == "path-A" {
+			<-releaseA
+			return true, "profile-a", nil
+		}
+		<-ctx.Done()
+		return false, "", ctx.Err()
+	}
+
+	bk1 := broker.New()
+	bk1.Start()
+	s1, err := store.New(bk1, tmp+"/state.json", tmp+"/gcroots", 2, 2, 5, 5)
+	require.NoError(t, err)
+
+	d1 := New(s1, deployFunc1, nil, "", bk1)
+	d1.Run(ctx1)
+
+	startedB := false
+	t.Cleanup(func() {
+		cancel1()
+		if startedB {
+			<-d1.DeploymentDoneCh
+		}
+	})
+
+	genA := &protobuf.Generation{
+		Uuid:    "gen-a",
+		OutPath: "path-A",
+		Source: &protobuf.Source{
+			Source: &protobuf.Source_Git{
+				Git: &protobuf.Git{SelectedCommitId: "commit-a"},
+			},
+		},
+	}
+	genB := &protobuf.Generation{
+		Uuid:    "gen-b",
+		OutPath: "path-B",
+		Source: &protobuf.Source{
+			Source: &protobuf.Source_Git{
+				Git: &protobuf.Git{SelectedCommitId: "commit-b"},
+			},
+		},
+	}
+
+	d1.Submit(genA, "switch", false, "")
+	require.Equal(t, "path-A", <-startedCh)
+
+	// Queue commit-b while path-A is switching.
+	d1.Submit(genB, "switch", false, "")
+	require.Equal(t, "gen-b", d1.State().GenerationToDeploy.GetUuid())
+
+	// path-A finishes and signals cominNeedRestart = true.
+	close(releaseA)
+	doneA := <-d1.DeploymentDoneCh
+	require.Equal(t, "done", doneA.Status)
+	require.True(t, doneA.RestartComin.GetValue())
+
+	// Deployer.Run must exit so Manager.Run can exit comin without starting path-B.
+	select {
+	case started := <-startedCh:
+		startedB = true
+		t.Errorf("queued deployment %s started while comin was restarting", started)
+	case <-d1.doneCh:
+	}
+
+	// Simulate comin restarting from the persisted state.json.
+	bk2 := broker.New()
+	bk2.Start()
+	s2, err := store.New(bk2, tmp+"/state.json", tmp+"/gcroots", 2, 2, 5, 5)
+	require.NoError(t, err)
+	require.NoError(t, s2.Load())
+	ok, last := s2.LastDeployment()
+	require.True(t, ok)
+	assert.Equal(t, "done", last.Status)
+	assert.Equal(t, "path-A", last.Generation.OutPath)
+
+	deployFunc2 := func(_ context.Context, _ string, _ string, _ []string, _ io.WriteCloser, _ io.WriteCloser) (bool, string, error) {
+		return false, "profile-b", nil
+	}
+	d2 := New(s2, deployFunc2, last, "", bk2)
+	d2.Run(t.Context())
+
+	genB2 := &protobuf.Generation{
+		Uuid:    "gen-b-after-restart",
+		OutPath: "path-B",
+		Source: &protobuf.Source{
+			Source: &protobuf.Source_Git{
+				Git: &protobuf.Git{SelectedCommitId: "commit-b"},
+			},
+		},
+	}
+	require.False(t, d2.IsAlreadyDeployed(genB2, "switch"))
+	d2.Submit(genB2, "switch", false, "")
+	doneB := <-d2.DeploymentDoneCh
+	assert.Equal(t, "done", doneB.Status)
+	assert.Equal(t, "path-B", doneB.Generation.OutPath)
+	assert.Equal(t, "profile-b", doneB.ProfilePath)
+}
+
+// TestFailedDeploymentIsNotRetried checks that a genuinely failed deployment
+// stays latched for the same (OutPath, Operation) unless forced (as by
+// `comin deployment submit-latest`).
+func TestFailedDeploymentIsNotRetried(t *testing.T) {
+	var calls atomic.Int32
+	deployFunc := func(_ context.Context, _ string, _ string, _ []string, _ io.WriteCloser, _ io.WriteCloser) (bool, string, error) {
+		if calls.Add(1) == 1 {
+			return false, "", errors.New("switch failed")
+		}
+		return false, "profile-a", nil
+	}
+
+	tmp := t.TempDir()
+	bk := broker.New()
+	bk.Start()
+	s, err := store.New(bk, tmp+"/state.json", tmp+"/gcroots", 2, 2, 5, 5)
+	require.NoError(t, err)
+
+	d := New(s, deployFunc, nil, "", bk)
+	d.Run(t.Context())
+
+	gen1 := &protobuf.Generation{Uuid: "gen-1", OutPath: "path-A"}
+	d.Submit(gen1, "switch", false, "")
+	done1 := <-d.DeploymentDoneCh
+	require.Equal(t, "failed", done1.Status)
+	require.Equal(t, "switch failed", done1.ErrorMsg)
+	require.Equal(t, int32(1), calls.Load())
+
+	// Automatic resubmit (force: false) for the same out path and operation is skipped,
+	// both in-process and after a restart loading state.json.
+	gen2 := &protobuf.Generation{Uuid: "gen-2", OutPath: "path-A"}
+	assert.True(t, d.IsAlreadyDeployed(gen2, "switch"))
+	d.Submit(gen2, "switch", false, "")
+	assert.Nil(t, d.State().GenerationToDeploy)
+	assert.Equal(t, int32(1), calls.Load())
+
+	sReloaded, err := store.New(bk, tmp+"/state.json", tmp+"/gcroots", 2, 2, 5, 5)
+	require.NoError(t, err)
+	require.NoError(t, sReloaded.Load())
+	ok, last := sReloaded.LastDeployment()
+	require.True(t, ok)
+	dReloaded := New(sReloaded, deployFunc, last, "", bk)
+	assert.True(t, dReloaded.IsAlreadyDeployed(gen2, "switch"))
+
+	// Manual force resubmit (`comin deployment submit-latest`) bypasses IsAlreadyDeployed.
+	d.Submit(gen2, "switch", true, "manual retry")
+	done2 := <-d.DeploymentDoneCh
+	assert.Equal(t, "done", done2.Status)
+	assert.Equal(t, "profile-a", done2.ProfilePath)
+	assert.Equal(t, int32(2), calls.Load())
 }
