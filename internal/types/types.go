@@ -36,6 +36,7 @@ type Auth struct {
 	SshDeployKeyPath  string `yaml:"ssh_deploy_key_path"`
 	SshKnownHostsPath string `yaml:"ssh_known_hosts_path"`
 	Username          string
+	UseSSHAgent       bool   `yaml:"use_ssh_agent"`
 }
 
 type Branch struct {
@@ -70,6 +71,7 @@ type Retention struct {
 	DeploymentBootEntryCapacity  int `yaml:"deployment_boot_entry_capacity"`
 	DeploymentSuccessfulCapacity int `yaml:"deployment_successful_capacity"`
 	DeploymentAnyCapacity        int `yaml:"deployment_any_capacity"`
+	DeploymentCapacity           int `yaml:"deployment_capacity"`
 }
 
 type Configuration struct {

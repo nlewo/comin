@@ -2,9 +2,9 @@ package store
 
 import (
 	"errors"
-	"fmt"
 	"os"
 	"sync"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/nlewo/comin/internal/broker"
@@ -13,17 +13,25 @@ import (
 	"github.com/nlewo/comin/pkg/protobuf"
 	"github.com/sirupsen/logrus"
 	"google.golang.org/protobuf/encoding/protojson"
+	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
 type Store struct {
 	persisted          *protobuf.Store
 	mu                 sync.Mutex
 	filename           string
+	gcRoot             string
 	generationGcRoot   string
 	bootEntryCapacity  int
 	successfulCapacity int
 	anyCapacity        int
+	capacity           int
 
+	// lastCreated is the most recently created generation, kept by
+	// generationsGC until a newer one is created so that a preempted
+	// evaluation or build finishing does not collect it before
+	// GenerationEvalStarted runs.
+	lastCreated       *protobuf.Generation
 	lastEvalStarted   *protobuf.Generation
 	lastEvalFinished  *protobuf.Generation
 	lastBuildStarted  *protobuf.Generation
@@ -32,15 +40,23 @@ type Store struct {
 	broker *broker.Broker
 }
 
-func New(broker *broker.Broker, filename, gcRootsDir string, bootEntryCapacity, successfulCapacity, anyCapacity int) (*Store, error) {
+func New(broker *broker.Broker, filename, gcRootsDir string, bootEntryCapacity, successfulCapacity, anyCapacity, capacity int) (*Store, error) {
 	if bootEntryCapacity < 1 {
-		return nil, fmt.Errorf("store: bootEntryCapacity cannot be < 1")
+		logrus.Warnf("store: bootEntryCapacity cannot be < 1, it has then been set to 1")
+		bootEntryCapacity = 1
 	}
 	if successfulCapacity < 1 {
-		return nil, fmt.Errorf("store: successfulCapacity cannot be < 1")
+		logrus.Warnf("store: successfulCapacity cannot be < 1, it has then been set to 1")
+		successfulCapacity = 1
 	}
-	if anyCapacity < 1 {
-		return nil, fmt.Errorf("store: anyCapacity cannot be < 1")
+	if anyCapacity < 3 {
+		logrus.Warnf("store: anyCapacity cannot be < 3, it has then been set to 3")
+		anyCapacity = 3
+	}
+	if capacity < bootEntryCapacity+anyCapacity {
+		logrus.Warnf("store: capacity cannot be < bootEntryCapacity+anyCapacity, it has then been set to %d", bootEntryCapacity+anyCapacity)
+		capacity = bootEntryCapacity + anyCapacity
+
 	}
 
 	data := &protobuf.Store{
@@ -50,20 +66,23 @@ func New(broker *broker.Broker, filename, gcRootsDir string, bootEntryCapacity, 
 		DeploymentBootEntryCapacity:  int32(bootEntryCapacity),
 		DeploymentSuccessfulCapacity: int32(successfulCapacity),
 		DeploymentAnyCapacity:        int32(anyCapacity),
+		DeploymentCapacity:           int32(capacity),
 	}
 	st := Store{
 		filename:           filename,
+		gcRoot:             gcRootsDir,
 		generationGcRoot:   gcRootsDir + "/last-built-generation",
 		bootEntryCapacity:  bootEntryCapacity,
 		successfulCapacity: successfulCapacity,
 		anyCapacity:        anyCapacity,
+		capacity:           capacity,
 		persisted:          data,
 		broker:             broker,
 	}
 	if err := os.MkdirAll(gcRootsDir, 0755); err != nil {
 		return nil, err
 	}
-	logrus.Infof("store: init with generationGcRoot=%s deploymentBootEntryCapacity=%d deploymentSuccessfulCapacity=%d deploymentAnyCapacity=%d", st.generationGcRoot, bootEntryCapacity, successfulCapacity, anyCapacity)
+	logrus.Infof("store: init with generationGcRoot=%s deploymentBootEntryCapacity=%d deploymentSuccessfulCapacity=%d deploymentAnyCapacity=%d deploymentCapacity=%d", st.generationGcRoot, bootEntryCapacity, successfulCapacity, anyCapacity, capacity)
 
 	return &st, nil
 }
@@ -81,8 +100,8 @@ func (s *Store) DeploymentList() []*protobuf.Deployment {
 }
 
 func (s *Store) LastDeployment() (ok bool, d *protobuf.Deployment) {
-	if len(s.DeploymentList()) > 1 {
-		return true, s.DeploymentList()[0]
+	if deployments := s.DeploymentList(); len(deployments) > 0 {
+		return true, deployments[0]
 	}
 	return
 }
@@ -116,12 +135,15 @@ func (s *Store) Load() (err error) {
 	data.DeploymentAnyCapacity = s.persisted.DeploymentAnyCapacity
 	data.DeploymentBootEntryCapacity = s.persisted.DeploymentBootEntryCapacity
 	data.DeploymentSuccessfulCapacity = s.persisted.DeploymentSuccessfulCapacity
+	data.DeploymentCapacity = s.persisted.DeploymentCapacity
 	s.persisted = &data
 
 	logrus.Infof("store: loaded %d deployments from %s", len(s.persisted.Deployments), s.filename)
 	if s.persisted.Deployer == nil {
 		s.persisted.Deployer = &protobuf.DeployerState{}
 	}
+
+	s.failInterruptedDeployments()
 
 	booted, current := utils.GetBootedAndCurrentStorepaths()
 
@@ -161,6 +183,23 @@ func (s *Store) Load() (err error) {
 	s.migrateGenerationsToSource()
 
 	return
+}
+
+// failInterruptedDeployments marks as failed the deployments that have
+// not reached a terminal status (done or failed) in the loaded state.
+// Nothing can be in progress when comin starts, so these ones have been
+// interrupted by a comin stop. This is not thread safe.
+func (s *Store) failInterruptedDeployments() {
+	for _, d := range s.persisted.Deployments {
+		switch StringToStatus(d.Status) {
+		case Done, Failed:
+			continue
+		}
+		logrus.Infof("store: the deployment %s was %s when comin stopped: it is marked as failed", d.Uuid, d.Status)
+		d.Status = StatusToString(Failed)
+		d.ErrorMsg = "comin stopped before the deployment finished"
+		d.EndedAt = timestamppb.New(time.Now().UTC())
+	}
 }
 
 // migrateGenerationsToSource converts existing Generation objects that have
@@ -259,5 +298,8 @@ func (s *Store) compareAndLogCapacities(old, new *protobuf.Store) {
 	}
 	if old.DeploymentAnyCapacity != new.DeploymentAnyCapacity {
 		logrus.Infof("store: deploymentAnyCapacity changed from %d to %d", old.DeploymentAnyCapacity, new.DeploymentAnyCapacity)
+	}
+	if old.DeploymentCapacity != new.DeploymentCapacity {
+		logrus.Infof("store: deploymentCapacity changed from %d to %d", old.DeploymentCapacity, new.DeploymentCapacity)
 	}
 }

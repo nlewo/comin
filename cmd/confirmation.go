@@ -16,11 +16,45 @@ var confirmationCmd = &cobra.Command{
 	Use: "confirmation",
 }
 
+var confirmationFor string
+
+// acceptConfirmation picks the generation to confirm, prints the status
+// message, and returns the generation UUID and confirmation scope (or an empty
+// scope when no confirmation is required). Without forWhat, a generation waiting
+// for building is accepted for deploying too.
+func acceptConfirmation(buildUuid, deployUuid, forWhat string) (uuid, scope string) {
+	switch forWhat {
+	case "build":
+		uuid, scope = buildUuid, "build"
+	case "deploy":
+		uuid, scope = deployUuid, "deploy"
+	default:
+		if buildUuid != "" {
+			uuid, scope = buildUuid, "all"
+		} else {
+			uuid, scope = deployUuid, "deploy"
+		}
+	}
+	switch {
+	case uuid == "":
+		fmt.Printf("No confirmation is required\n")
+		return "", ""
+	case scope == "all":
+		fmt.Printf("Generation %s accepted for building and deploying\n", uuid)
+	default:
+		fmt.Printf("Generation %s accepted for %sing\n", uuid, scope)
+	}
+	return uuid, scope
+}
+
 var confirmationAcceptCmd = &cobra.Command{
 	Use:   "accept",
 	Short: "Accept a generation for building and/or a deploying",
 	Args:  cobra.MinimumNArgs(0),
 	Run: func(cmd *cobra.Command, args []string) {
+		if confirmationFor != "" && confirmationFor != "build" && confirmationFor != "deploy" {
+			logrus.Fatalf("--for must be build or deploy, not %q", confirmationFor)
+		}
 		opts := client.ClientOpts{
 			UnixSocketPath: "/run/comin-grpc.sock",
 		}
@@ -32,16 +66,9 @@ var confirmationAcceptCmd = &cobra.Command{
 		if err != nil {
 			logrus.Fatal(err)
 		}
-		build_uuid := state.BuildConfirmer.Submitted
-		deploy_uuid := state.DeployConfirmer.Submitted
-		if build_uuid != "" {
-			fmt.Printf("Generation %s accepted for building and deploying\n", build_uuid)
-			c.Confirm(build_uuid, "all") // nolint
-		} else if deploy_uuid != "" {
-			fmt.Printf("Generation %s accepted for deploying\n", deploy_uuid)
-			c.Confirm(deploy_uuid, "deploy") // nolint
-		} else {
-			fmt.Printf("No confirmation is required\n")
+		uuid, scope := acceptConfirmation(state.BuildConfirmer.Submitted, state.DeployConfirmer.Submitted, confirmationFor)
+		if scope != "" {
+			c.Confirm(uuid, scope) // nolint
 		}
 	},
 }
@@ -89,4 +116,7 @@ func init() {
 	rootCmd.AddCommand(confirmationCmd)
 	confirmationCmd.AddCommand(confirmationShowCmd)
 	confirmationCmd.AddCommand(confirmationAcceptCmd)
+	confirmationAcceptCmd.Flags().StringVar(&confirmationFor, "for", "",
+		"accept only the generation waiting for building or for deploying (build or deploy); "+
+			"without it, a generation waiting for building is accepted for both")
 }

@@ -67,7 +67,7 @@ func TestBuilderBuild(t *testing.T) {
 	bk := broker.New()
 	bk.Start()
 
-	s, err := store.New(bk, tmp+"/state.json", tmp+"/gcroots", 1, 1, 1)
+	s, err := store.New(bk, tmp+"/state.json", tmp+"/gcroots", 1, 1, 1, 1)
 	assert.Nil(t, err)
 	eMock := NewExecutorMock(false)
 	b := New(s, eMock, bk, "", "", "", "my-machine", false, 2*time.Second, 2*time.Second, 0, 30*time.Second, "")
@@ -133,7 +133,7 @@ func TestEval(t *testing.T) {
 	bk := broker.New()
 	bk.Start()
 
-	s, err := store.New(bk, tmp+"/state.json", tmp+"/gcroots", 1, 1, 1)
+	s, err := store.New(bk, tmp+"/state.json", tmp+"/gcroots", 1, 1, 1, 1)
 	assert.Nil(t, err)
 	eMock := NewExecutorMock(false)
 	b := New(s, eMock, bk, "", "", "", "", false, 5*time.Second, 5*time.Second, 0, 30*time.Second, "")
@@ -156,7 +156,7 @@ func TestEvalAlreadyBuilt(t *testing.T) {
 	tmp := t.TempDir()
 	bk := broker.New()
 	bk.Start()
-	s, err := store.New(bk, tmp+"/state.json", tmp+"/gcroots", 1, 1, 1)
+	s, err := store.New(bk, tmp+"/state.json", tmp+"/gcroots", 1, 1, 1, 1)
 	assert.Nil(t, err)
 	eMock := NewExecutorMock(true)
 	b := New(s, eMock, bk, "", "", "", "", false, 5*time.Second, 5*time.Second, 0, 30*time.Second, "")
@@ -181,36 +181,37 @@ func TestBuilderPreemption(t *testing.T) {
 	bk := broker.New()
 	bk.Start()
 
-	s, err := store.New(bk, tmp+"/state.json", tmp+"/gcroots", 1, 1, 1)
+	s, err := store.New(bk, tmp+"/state.json", tmp+"/gcroots", 1, 1, 1, 1)
 	assert.Nil(t, err)
 	eMock := NewExecutorMock(false)
 	b := New(s, eMock, bk, "", "", "", "", false, 5*time.Second, 5*time.Second, 0, 30*time.Second, "")
 	generation1 := s.NewGeneration("", "", "", &protobuf.GitRepositoryStatus{SelectedCommitId: "commit-1"}, 0)
-	_ = b.Eval(t.Context(), &generation1)
+	assert.Nil(t, b.Eval(t.Context(), &generation1))
 	assert.True(t, b.isEvaluating.Load())
 	assert.EventuallyWithT(t, func(c *assert.CollectT) {
 		g, _ := b.store.GenerationGet(b.GenerationUuid)
 		assert.Equal(c, "commit-1", g.Source.GetGit().SelectedCommitId)
 	}, 2*time.Second, 100*time.Millisecond)
 
-	// Wait for the first evaluation to finish to avoid GC removing generation2
-	eMock.evalDone <- struct{}{}
-	<-b.EvaluationDone
-
+	// Preempt the running evaluation with a newer generation.
 	generation2 := s.NewGeneration("", "", "", &protobuf.GitRepositoryStatus{SelectedCommitId: "commit-2"}, 0)
-	_ = b.Eval(t.Context(), &generation2)
+	assert.Nil(t, b.Eval(t.Context(), &generation2))
 	assert.True(t, b.isEvaluating.Load())
 	assert.EventuallyWithT(t, func(c *assert.CollectT) {
-		g, _ := b.store.GenerationGet(b.GenerationUuid)
+		g, err := b.store.GenerationGet(b.GenerationUuid)
+		assert.Nil(c, err)
 		assert.Equal(c, "commit-2", g.Source.GetGit().SelectedCommitId)
 	}, 2*time.Second, 100*time.Millisecond)
+	g1, err := b.store.GenerationGet(generation1.Uuid)
+	assert.Nil(t, err)
+	assert.Equal(t, store.EvalCanceled.String(), g1.EvalStatus)
 }
 
 func TestBuilderStop(t *testing.T) {
 	tmp := t.TempDir()
 	bk := broker.New()
 	bk.Start()
-	s, err := store.New(bk, tmp+"/state.json", tmp+"/gcroots", 1, 1, 1)
+	s, err := store.New(bk, tmp+"/state.json", tmp+"/gcroots", 1, 1, 1, 1)
 	assert.Nil(t, err)
 	eMock := NewExecutorMock(false)
 	b := New(s, eMock, bk, "", "", "", "", false, 5*time.Second, 5*time.Second, 0, 30*time.Second, "")
@@ -229,7 +230,7 @@ func TestBuilderTimeout(t *testing.T) {
 	bk := broker.New()
 	bk.Start()
 
-	s, err := store.New(bk, tmp+"/state.json", tmp+"/gcroots", 1, 1, 1)
+	s, err := store.New(bk, tmp+"/state.json", tmp+"/gcroots", 1, 1, 1, 1)
 	assert.Nil(t, err)
 	eMock := NewExecutorMock(false)
 	b := New(s, eMock, bk, "", "", "", "", false, 1*time.Second, 5*time.Second, 0, 30*time.Second, "")
@@ -247,7 +248,7 @@ func TestBuilderSuspend(t *testing.T) {
 	bk := broker.New()
 	bk.Start()
 
-	s, err := store.New(bk, tmp+"/state.json", tmp+"/gcroots", 1, 1, 1)
+	s, err := store.New(bk, tmp+"/state.json", tmp+"/gcroots", 1, 1, 1, 1)
 	assert.Nil(t, err)
 	eMock := NewExecutorMock(false)
 	b := New(s, eMock, bk, "", "", "", "", false, 1*time.Second, 5*time.Second, 0, 30*time.Second, "")
@@ -283,7 +284,7 @@ func TestBuilderPreemptedBuildIsCanceledNotFailed(t *testing.T) {
 	bk := broker.New()
 	bk.Start()
 
-	s, err := store.New(bk, tmp+"/state.json", tmp+"/gcroots", 1, 1, 2)
+	s, err := store.New(bk, tmp+"/state.json", tmp+"/gcroots", 1, 1, 2, 2)
 	assert.Nil(t, err)
 	eMock := NewExecutorMock(false)
 	b := New(s, eMock, bk, "", "", "", "", false, 5*time.Second, 5*time.Second, 0, 30*time.Second, "")
@@ -301,7 +302,9 @@ func TestBuilderPreemptedBuildIsCanceledNotFailed(t *testing.T) {
 
 	// A newer commit lands while commit-1 is still building.
 	generation2 := s.NewGeneration("", "", "", &protobuf.GitRepositoryStatus{SelectedCommitId: "commit-2"}, 0)
-	_ = b.Eval(ctx, &generation2)
+	assert.Nil(t, b.Eval(ctx, &generation2))
+	assert.True(t, b.isEvaluating.Load())
+	assert.Equal(t, generation2.Uuid, b.GenerationUuid)
 
 	assert.EventuallyWithT(t, func(c *assert.CollectT) {
 		g, err := b.store.GenerationGet(gUUID)
@@ -320,7 +323,7 @@ func TestBuilderTimedOutBuildIsStillFailed(t *testing.T) {
 	bk := broker.New()
 	bk.Start()
 
-	s, err := store.New(bk, tmp+"/state.json", tmp+"/gcroots", 1, 1, 1)
+	s, err := store.New(bk, tmp+"/state.json", tmp+"/gcroots", 1, 1, 1, 1)
 	assert.Nil(t, err)
 	eMock := NewExecutorMock(false)
 	b := New(s, eMock, bk, "", "", "", "", false, 5*time.Second, 1*time.Second, 0, 30*time.Second, "")
@@ -344,7 +347,7 @@ func TestBuilderRetryOnFailure(t *testing.T) {
 	bk := broker.New()
 	bk.Start()
 
-	s, err := store.New(bk, tmp+"/state.json", tmp+"/gcroots", 1, 1, 1)
+	s, err := store.New(bk, tmp+"/state.json", tmp+"/gcroots", 1, 1, 1, 1)
 	assert.Nil(t, err)
 	// Create a mock that always fails builds
 	eMock := NewExecutorMock(false)
@@ -390,7 +393,7 @@ func TestBuilderRetryCancelledOnNewEval(t *testing.T) {
 	bk := broker.New()
 	bk.Start()
 
-	s, err := store.New(bk, tmp+"/state.json", tmp+"/gcroots", 1, 1, 1)
+	s, err := store.New(bk, tmp+"/state.json", tmp+"/gcroots", 1, 1, 1, 1)
 	assert.Nil(t, err)
 	// Create a mock that always fails builds
 	eMock := NewExecutorMock(false)
@@ -449,7 +452,7 @@ func TestBuilderRetryRespectsAttemptsLimit(t *testing.T) {
 	bk := broker.New()
 	bk.Start()
 
-	s, err := store.New(bk, tmp+"/state.json", tmp+"/gcroots", 1, 1, 1)
+	s, err := store.New(bk, tmp+"/state.json", tmp+"/gcroots", 1, 1, 1, 1)
 	assert.Nil(t, err)
 	// Create a mock that always fails builds
 	eMock := NewExecutorMock(false)
@@ -505,7 +508,7 @@ func TestBuilderDoesNotRetryWhenCancelled(t *testing.T) {
 	bk := broker.New()
 	bk.Start()
 
-	s, err := store.New(bk, tmp+"/state.json", tmp+"/gcroots", 1, 1, 1)
+	s, err := store.New(bk, tmp+"/state.json", tmp+"/gcroots", 1, 1, 1, 1)
 	assert.Nil(t, err)
 	eMock := NewExecutorMock(false)
 	// Enable retry with a LONG timer so we can check before it fires

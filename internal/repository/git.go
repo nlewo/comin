@@ -9,7 +9,9 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 	"unicode"
@@ -19,6 +21,7 @@ import (
 	gitConfig "github.com/go-git/go-git/v5/config"
 	"github.com/go-git/go-git/v5/plumbing"
 	"github.com/go-git/go-git/v5/plumbing/object"
+	"github.com/go-git/go-git/v5/plumbing/transport"
 	"github.com/go-git/go-git/v5/plumbing/transport/http"
 	"github.com/go-git/go-git/v5/plumbing/transport/ssh"
 	"github.com/nlewo/comin/internal/types"
@@ -84,8 +87,81 @@ func getHeadFromRemoteAndBranch(r repository, remoteName, branchName string, isT
 	return *head, commitObject.Message, nil
 }
 
+// sshKnownHostsConfig returns the host key callback and algorithms for SSH connections
+func sshKnownHostsConfig(remote types.Remote) (cryptossh.HostKeyCallback, []string, error) {
+	// Set the host key callback explicitly. Otherwise go-git builds a
+	// default one from $HOME/.ssh/known_hosts, which fails with
+	// "$HOME is not defined" when running as a systemd service.
+	knownHostsPath := remote.Auth.SshKnownHostsPath
+	if knownHostsPath == "" {
+		knownHostsPath = "/etc/ssh/ssh_known_hosts"
+	}
+	knownHosts, err := ssh.NewKnownHostsDb(knownHostsPath)
+	if err != nil {
+		logrus.Errorf("Failed to load SSH known_hosts from '%s'", knownHostsPath)
+		return nil, nil, fmt.Errorf("loading SSH known_hosts file failed: %s", knownHostsPath)
+	}
+	endpoint, err := transport.NewEndpoint(remote.URL)
+	if err != nil {
+		return nil, nil, fmt.Errorf("parsing the remote URL '%s' failed: %w", remote.URL, err)
+	}
+	port := endpoint.Port
+	if port == 0 {
+		port = 22
+	}
+	// go-git only negotiates the host key algorithms of known_hosts for its own default callback
+	return knownHosts.HostKeyCallback(), knownHosts.HostKeyAlgorithms(net.JoinHostPort(endpoint.Host, strconv.Itoa(port))), nil
+}
+
+// sshAuth builds the SSH authentication for the remote
+func sshAuth(remote types.Remote) (transport.AuthMethod, error) {
+	if remote.Auth.UseSSHAgent {
+		sshAgentAuth, err := ssh.NewSSHAgentAuth(remote.Auth.Username)
+		if err != nil {
+			logrus.Errorf("Failed to initialize SSH agent auth for user '%s': %s", remote.Auth.Username, err)
+			return nil, fmt.Errorf("SSH agent auth failed: %s", err)
+		}
+
+		hostKeyCallback, hostKeyAlgorithms, err := sshKnownHostsConfig(remote)
+		if err != nil {
+			return nil, err
+		}
+		sshAgentAuth.HostKeyCallback = hostKeyCallback
+		sshAgentAuth.HostKeyAlgorithms = hostKeyAlgorithms
+
+		return sshAgentAuth, nil
+	} else if remote.Auth.SshDeployKeyPath != "" {
+		sshPubKeyAuth, err := ssh.NewPublicKeysFromFile(remote.Auth.Username, remote.Auth.SshDeployKeyPath, "")
+		if err != nil {
+			logrus.Errorf("Failed to load SSH private key from '%s': %s", remote.Auth.SshDeployKeyPath, err)
+			return nil, fmt.Errorf("loading SSH private key failed: %s", err)
+		}
+
+		hostKeyCallback, hostKeyAlgorithms, err := sshKnownHostsConfig(remote)
+		if err != nil {
+			return nil, err
+		}
+		sshPubKeyAuth.HostKeyCallback = hostKeyCallback
+		sshPubKeyAuth.HostKeyAlgorithms = hostKeyAlgorithms
+		return sshPubKeyAuth, nil
+	} else {
+		return nil, fmt.Errorf("no SSH authentication method configured (no deploy key and SSH agent not enabled)")
+	}
+}
+
 // fetch fetches the config.Remote
 func fetch(r repository, remote types.Remote) (err error) {
+	// Installation tokens rotate without restarting Comin or interrupting builds.
+	if remote.Auth.AccessTokenPath != "" {
+		content, err := os.ReadFile(remote.Auth.AccessTokenPath)
+		if err != nil {
+			return fmt.Errorf("reading access token: %w", err)
+		}
+		remote.Auth.AccessToken = strings.TrimSpace(string(content))
+		if remote.Auth.AccessToken == "" {
+			return fmt.Errorf("access token file is empty")
+		}
+	}
 	logrus.Debugf("Fetching remote '%s'", remote.Name)
 	fetchOptions := git.FetchOptions{
 		RemoteName: remote.Name,
@@ -96,26 +172,12 @@ func fetch(r repository, remote types.Remote) (err error) {
 			Username: remote.Auth.Username,
 			Password: remote.Auth.AccessToken,
 		}
-	} else if remote.Auth.SshDeployKeyPath != "" {
-		sshPubKeyAuth, err := ssh.NewPublicKeysFromFile(remote.Auth.Username, remote.Auth.SshDeployKeyPath, "")
+	} else if remote.Auth.SshDeployKeyPath != "" || remote.Auth.UseSSHAgent {
+		sshAuthMethod, err := sshAuth(remote)
 		if err != nil {
-			logrus.Errorf("Failed to load SSH private key from '%s': %s", remote.Auth.SshDeployKeyPath, err)
-			return fmt.Errorf("loading SSH private key failed: %s", err)
+			return err
 		}
-		// Set the host key callback explicitly. Otherwise go-git builds a
-		// default one from $HOME/.ssh/known_hosts, which fails with
-		// "$HOME is not defined" when running as a systemd service.
-		knownHostsPath := remote.Auth.SshKnownHostsPath
-		if knownHostsPath == "" {
-			knownHostsPath = "/etc/ssh/ssh_known_hosts"
-		}
-		hostKeyCallback, err := ssh.NewKnownHostsCallback(knownHostsPath)
-		if err != nil {
-			logrus.Errorf("Failed to load SSH known_hosts from '%s'", knownHostsPath)
-			return fmt.Errorf("loading SSH known_hosts file failed: %s", knownHostsPath)
-		}
-		sshPubKeyAuth.HostKeyCallback = hostKeyCallback
-		fetchOptions.Auth = sshPubKeyAuth
+		fetchOptions.Auth = sshAuthMethod
 	}
 
 	// TODO: we should get a parent context

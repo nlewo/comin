@@ -137,11 +137,13 @@ func parseDerivationWithFlake(buf bytes.Buffer) (drvPath string, outPath string,
 		}
 	}
 
-	keys := make([]string, 0, len(output))
-	for key := range output {
-		keys = append(keys, key)
+	if len(output) != 1 {
+		return "", "", fmt.Errorf("expected exactly one derivation, got %d", len(output))
 	}
-	drvKey := keys[0]
+	var drvKey string
+	for key := range output {
+		drvKey = key
+	}
 	outPath = output[drvKey].Outputs.Out.Path
 	// derivation jsons do not contain store directory anymore since nix 2.32
 	// see https://nix.dev/manual/nix/2.32/release-notes/rl-2.32.html#:~:text=derivation%20json%20format%20now%20uses%20store%20path%20basenames%20only
@@ -274,12 +276,15 @@ func switchToConfigurationDarwin(operation string, outPath string, dryRun bool, 
 		return nil
 	}
 
-	logrus.Infof("nix: activating user environment: '%s'", activateUserExe)
-	userCmd := exec.Command(activateUserExe)
-	userCmd.Stdout = stdout
-	userCmd.Stderr = stderr
-	if err := userCmd.Run(); err != nil {
-		return fmt.Errorf("user activation command %s fails with %s", activateUserExe, err)
+	// nix-darwin no longer builds activate-user since nix-darwin/nix-darwin#1825.
+	if isStorePathExist(activateUserExe) {
+		logrus.Infof("nix: activating user environment: '%s'", activateUserExe)
+		userCmd := exec.Command(activateUserExe)
+		userCmd.Stdout = stdout
+		userCmd.Stderr = stderr
+		if err := userCmd.Run(); err != nil {
+			return fmt.Errorf("user activation command %s fails with %s", activateUserExe, err)
+		}
 	}
 
 	logrus.Infof("nix: activating system environment: '%s'", activateExe)
@@ -342,6 +347,11 @@ func deployDarwin(ctx context.Context, outPath, operation string, profilePaths [
 	// We append the new profile path to the list of profile to preserve
 	profile.RemoveProfiles(append(profilePaths, profilePath))
 
+	if operation == "switch" || operation == "boot" {
+		if err = profile.SetDarwinSystemProfile(outPath); err != nil {
+			return
+		}
+	}
 	if err = switchToConfigurationDarwin(operation, outPath, false, stdout, stderr); err != nil {
 		return
 	}

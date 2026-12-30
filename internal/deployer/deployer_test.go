@@ -24,7 +24,7 @@ func TestDeployerBasic(t *testing.T) {
 	bk := broker.New()
 	bk.Start()
 
-	s, err := store.New(bk, tmp+"/state.json", tmp+"/gcroots", 1, 1, 1)
+	s, err := store.New(bk, tmp+"/state.json", tmp+"/gcroots", 1, 1, 1, 1)
 	assert.Nil(t, err)
 	d := New(s, deployFunc, nil, "", bk)
 	d.Run(t.Context())
@@ -68,7 +68,7 @@ func TestDeployerSubmit(t *testing.T) {
 	bk := broker.New()
 	bk.Start()
 
-	s, err := store.New(bk, tmp+"/state.json", tmp+"/gcroots", 1, 1, 1)
+	s, err := store.New(bk, tmp+"/state.json", tmp+"/gcroots", 1, 1, 1, 1)
 	assert.Nil(t, err)
 	d := New(s, deployFunc, nil, "", bk)
 	d.Run(t.Context())
@@ -145,7 +145,7 @@ func TestDeployerSuspend(t *testing.T) {
 	bk := broker.New()
 	bk.Start()
 
-	s, err := store.New(bk, tmp+"/state.json", tmp+"/gcroots", 1, 1, 1)
+	s, err := store.New(bk, tmp+"/state.json", tmp+"/gcroots", 1, 1, 1, 1)
 	assert.Nil(t, err)
 	d := New(s, deployFunc, nil, "", bk)
 	d.Run(t.Context())
@@ -190,7 +190,7 @@ func TestIsAlreadyDeployedUnchangedSystem(t *testing.T) {
 	bk := broker.New()
 	bk.Start()
 
-	s, err := store.New(bk, tmp+"/state.json", tmp+"/gcroots", 1, 1, 1)
+	s, err := store.New(bk, tmp+"/state.json", tmp+"/gcroots", 1, 1, 1, 1)
 	assert.Nil(t, err)
 
 	// Start with deployment A (path-A)
@@ -328,7 +328,7 @@ func TestDeployerResumesInterruptedDeployment(t *testing.T) {
 			tmp := t.TempDir()
 			bk := broker.New()
 			bk.Start()
-			s, err := store.New(bk, tmp+"/state.json", tmp+"/gcroots", 1, 1, 1)
+			s, err := store.New(bk, tmp+"/state.json", tmp+"/gcroots", 1, 1, 1, 1)
 			assert.Nil(t, err)
 			interrupted := s.NewDeployment(&protobuf.Generation{Uuid: "generation", OutPath: "out-path"}, "switch", "", "", "")
 			assert.Nil(t, s.DeploymentStarted(interrupted.Uuid, "", ""))
@@ -349,5 +349,46 @@ func TestDeployerResumesInterruptedDeployment(t *testing.T) {
 			assert.NotNil(t, dpl.EndedAt)
 			assert.False(t, d.IsDeploying())
 		})
+	}
+}
+
+// TestDeployAfterRestartWithRunningDeployment checks that a deployment
+// that was running when comin stopped doesn't prevent new deployments.
+func TestDeployAfterRestartWithRunningDeployment(t *testing.T) {
+	deployDone := make(chan struct{})
+	var deployFunc = func(context.Context, string, string, []string, io.WriteCloser, io.WriteCloser) (bool, string, error) {
+		<-deployDone
+		return false, "profile-path", nil
+	}
+	tmp := t.TempDir()
+	bk := broker.New()
+	bk.Start()
+
+	s, err := store.New(bk, tmp+"/state.json", tmp+"/gcroots", 2, 2, 5, 5)
+	assert.Nil(t, err)
+	running := s.NewDeployment(&protobuf.Generation{Uuid: "gen-a", OutPath: "path-A"}, "switch", "", "", "")
+	assert.Nil(t, s.DeploymentStarted(running.Uuid, "", ""))
+
+	// comin restarts
+	s, err = store.New(bk, tmp+"/state.json", tmp+"/gcroots", 2, 2, 5, 5)
+	assert.Nil(t, err)
+	assert.Nil(t, s.Load())
+	ok, last := s.LastDeployment()
+	assert.True(t, ok)
+	assert.Equal(t, "failed", last.Status)
+
+	d := New(s, deployFunc, last, "", bk)
+	d.Run(t.Context())
+	d.Submit(&protobuf.Generation{Uuid: "gen-b", OutPath: "path-B"}, "switch", false, "")
+	assert.EventuallyWithT(t, func(c *assert.CollectT) {
+		assert.True(c, d.IsDeploying())
+		assert.Equal(c, "gen-b", d.Deployment().Generation.Uuid)
+	}, 5*time.Second, 100*time.Millisecond)
+	deployDone <- struct{}{}
+	select {
+	case done := <-d.DeploymentDoneCh:
+		assert.Equal(t, "done", done.Status)
+	case <-time.After(5 * time.Second):
+		t.Fatal("timeout waiting for deployment done")
 	}
 }

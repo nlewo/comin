@@ -24,7 +24,7 @@ in
 
 buildGoModule rec {
   pname = "comin";
-  version = "0.14.0";
+  version = "0.15.0";
   nativeCheckInputs = [ git ];
   # We run tests in the go-test derivation to speedup the comin build
   doCheck = false;
@@ -39,7 +39,7 @@ buildGoModule rec {
       ../main.go
     ];
   };
-  vendorHash = "sha256-M+0YUoMRnObCSUqnygPNiv1sKl3YB9Cb4nzK39zWwBg=";
+  vendorHash = "sha256-TZuj67Ln3VT5a69aL+Wjtx8ZRw5KbPRVSbve/Jo5TpQ=";
   ldflags = [
     "-X github.com/nlewo/comin/cmd.version=${version}"
   ];

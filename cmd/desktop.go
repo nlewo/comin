@@ -99,6 +99,18 @@ func scenario() {
 	handler(&e) // nolint: errcheck
 }
 
+const rebootRequiredMessage = "The machine needs to be rebooted to take the deployment into account."
+
+// pendingRebootMessage returns the notification to show for the state
+// received when the event stream starts, or an empty string if no reboot
+// is pending.
+func pendingRebootMessage(state *protobuf.State) string {
+	if state.GetNeedToReboot().GetValue() {
+		return rebootRequiredMessage
+	}
+	return ""
+}
+
 func handler(event *protobuf.Event) error {
 	var message string
 	logrus.Debugf("received event: %s", event)
@@ -147,7 +159,13 @@ func handler(event *protobuf.Event) error {
 			logrus.Errorf("unexpected deployment status: %s", dpl.Status)
 		}
 	case *protobuf.Event_RebootRequired_:
-		message = "The machine needs to be rebooted to take the deployment into account."
+		message = rebootRequiredMessage
+	case *protobuf.Event_ManagerState_:
+		// The agent sends its state once when the stream starts. The
+		// RebootRequired event can be published while this client is not
+		// connected (for instance when the deployment restarts comin), so
+		// the state is the only place to learn that a reboot is pending.
+		message = pendingRebootMessage(v.ManagerState.GetState())
 	}
 	if message != "" {
 		err := beeep.Notify(title, message, []byte{})

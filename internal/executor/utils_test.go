@@ -3,7 +3,9 @@ package executor
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -88,6 +90,15 @@ func TestParseDerivationWithFlake(t *testing.T) {
 	assert.Equal(t, "/nix/store/plbm2vvs61q9868g8wh3m191dslvpgwi-nixos-system-tilia-25.11.20260122.078d69f.drv", drvPath)
 	assert.Equal(t, "/nix/store/wc14lijvyzacwf6by6dfj4hq1qx8s745-nixos-system-tilia-25.11.20260122.078d69f", outPath)
 	assert.Nil(t, err)
+}
+
+func TestParseDerivationWithFlakeNoDerivation(t *testing.T) {
+	// An output without exactly one derivation used to panic on keys[0]
+	// (empty) or pick an arbitrary derivation (several).
+	for _, out := range []string{`{}`, `null`, `{"version": 4, "derivations": {}}`, `{"a.drv": {}, "b.drv": {}}`} {
+		_, _, err := parseDerivationWithFlake(*bytes.NewBufferString(out))
+		assert.Error(t, err, out)
+	}
 }
 
 func TestGetExpectedMachineId(t *testing.T) {
@@ -229,6 +240,43 @@ func TestSwitchToConfiguration(t *testing.T) {
 
 			// May error due to missing files in test environment, but shouldn't panic
 			t.Logf("switchToConfiguration with %s returned error: %v", tt.systemAttr, err)
+		})
+	}
+}
+
+func TestSwitchToConfigurationDarwinActivation(t *testing.T) {
+	tests := []struct {
+		name     string
+		scripts  []string
+		expected string
+	}{
+		{
+			name:     "without activate-user",
+			scripts:  []string{"activate"},
+			expected: "activate\n",
+		},
+		{
+			name:     "with activate-user",
+			scripts:  []string{"activate-user", "activate"},
+			expected: "activate-user\nactivate\n",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			outPath := t.TempDir()
+			ran := filepath.Join(t.TempDir(), "ran")
+			for _, script := range tt.scripts {
+				content := fmt.Sprintf("#!/bin/sh\necho %s >> %s\n", script, ran)
+				assert.NoError(t, os.WriteFile(filepath.Join(outPath, script), []byte(content), 0755))
+			}
+
+			err := switchToConfigurationDarwin("switch", outPath, false, os.Stdout, os.Stderr)
+			assert.NoError(t, err)
+
+			content, err := os.ReadFile(ran)
+			assert.NoError(t, err)
+			assert.Equal(t, tt.expected, string(content))
 		})
 	}
 }
