@@ -333,6 +333,11 @@ func TestDeployerResumesInterruptedDeployment(t *testing.T) {
 			interrupted := s.NewDeployment(&protobuf.Generation{Uuid: "generation", OutPath: "out-path"}, "switch", "", "", "")
 			assert.Nil(t, s.DeploymentStarted(interrupted.Uuid, "", ""))
 
+			// comin restarts
+			s, err = store.New(bk, tmp+"/state.json", tmp+"/gcroots", 1, 1, 1, 1)
+			assert.Nil(t, err)
+			assert.Nil(t, s.LoadResuming("out-path"))
+
 			resumer := deployResumerMock{outPath: "out-path", resume: make(chan error)}
 			d := New(s, deployFunc, nil, "", bk)
 			d.DeployResumer = resumer

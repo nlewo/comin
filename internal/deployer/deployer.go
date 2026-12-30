@@ -241,7 +241,7 @@ func (d *Deployer) resumeInterruptedDeployment() {
 	}
 	deployments := d.store.DeploymentList()
 	i := slices.IndexFunc(deployments, func(deployment *protobuf.Deployment) bool {
-		return deployment.EndedAt == nil && deployment.Generation.OutPath == outPath
+		return deployment.Status == store.StatusToString(store.Running) && deployment.Generation.OutPath == outPath
 	})
 	if i == -1 {
 		logrus.Infof("deployer: waiting for the end of the interrupted deployment of %s, which is not in the store", outPath)

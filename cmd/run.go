@@ -83,7 +83,12 @@ var runCmd = &cobra.Command{
 			logrus.Error(err)
 			os.Exit(1)
 		}
-		if err := store.Load(); err != nil {
+		var resumedOutPath string
+		deployResumer, _ := executor.(deployer.DeployResumer)
+		if deployResumer != nil {
+			resumedOutPath, _ = deployResumer.InterruptedDeploy()
+		}
+		if err := store.LoadResuming(resumedOutPath); err != nil {
 			logrus.Errorf("Ignoring the state file %s because of the loading error: %s", storeFilename, err)
 		}
 		metrics.SetBuildInfo(cmd.Version)
@@ -110,7 +115,6 @@ var runCmd = &cobra.Command{
 		sched.FetchRemotes(fetcher, cfg.Remotes)
 
 		builder := builder.New(store, executor, broker, gitConfig.Path, gitConfig.Dir, cfg.SystemAttr, cfg.Hostname, gitConfig.Submodules, time.Duration(cfg.EvalTimeout)*time.Second, time.Duration(cfg.BuildTimeout)*time.Second, cfg.BuildAttemptsLimit, time.Duration(cfg.BuildRetryTimer)*time.Second, cfg.PostBuildCommand)
-		deployResumer, _ := executor.(deployer.DeployResumer)
 		deployer := deployer.New(store, executor.Deploy, lastDeployment, cfg.PostDeploymentCommand, broker)
 		deployer.DeployResumer = deployResumer
 
