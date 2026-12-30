@@ -35,14 +35,14 @@ The comin package to use\.
 
 
 *Type:*
-package
+null or package
 
 
 
 *Default:*
 
 ```nix
-pkgs.comin
+"pkgs.comin or comin.packages.\${system}.default or null"
 ```
 
 
