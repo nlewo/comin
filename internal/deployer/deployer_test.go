@@ -2,6 +2,7 @@ package deployer
 
 import (
 	"context"
+	"fmt"
 	"io"
 	"testing"
 	"time"
@@ -172,6 +173,90 @@ func TestDeployerSuspend(t *testing.T) {
 		assert.False(c, d.RunnerIsSuspended())
 		assert.True(c, d.IsDeploying())
 	}, 3*time.Second, 100*time.Millisecond)
+}
+
+// TestDeployerSuspendAfterResume checks that a resume done while no
+// deployment was waiting doesn't let a later suspension through.
+func TestDeployerSuspendAfterResume(t *testing.T) {
+	var deployFunc = func(context.Context, string, string, []string, io.WriteCloser, io.WriteCloser) (bool, string, error) {
+		return false, "profile-path", nil
+	}
+
+	tmp := t.TempDir()
+	bk := broker.New()
+	bk.Start()
+
+	s, err := store.New(bk, tmp+"/state.json", tmp+"/gcroots", 1, 1, 1, 1)
+	assert.Nil(t, err)
+	d := New(s, deployFunc, nil, "", bk)
+	d.Run(t.Context())
+
+	// No generation has been submitted: the runner is not waiting for this resume
+	d.Suspend("suspended for testing")
+	d.Resume()
+	assert.False(t, d.IsSuspended())
+
+	d.Suspend("suspended again for testing")
+	d.Submit(&protobuf.Generation{Uuid: "gen-a", OutPath: "path-A"}, "test", false, "")
+	select {
+	case <-d.DeploymentDoneCh:
+		t.Fatal("the generation has been deployed while the deployer is suspended")
+	case <-time.After(500 * time.Millisecond):
+	}
+	assert.True(t, d.RunnerIsSuspended())
+
+	d.Resume()
+	select {
+	case dpl := <-d.DeploymentDoneCh:
+		assert.Equal(t, "gen-a", dpl.Generation.Uuid)
+	case <-time.After(5 * time.Second):
+		t.Fatal("timeout waiting for deployment done")
+	}
+	assert.False(t, d.RunnerIsSuspended())
+}
+
+// TestDeployerReason checks that a deployment gets the reason submitted
+// with its generation, even when another generation is submitted while
+// the deployment is starting.
+func TestDeployerReason(t *testing.T) {
+	var deployFunc = func(context.Context, string, string, []string, io.WriteCloser, io.WriteCloser) (bool, string, error) {
+		return false, "profile-path", nil
+	}
+
+	tmp := t.TempDir()
+	bk := broker.New()
+	bk.Start()
+
+	s, err := store.New(bk, tmp+"/state.json", tmp+"/gcroots", 1, 1, 1, 1)
+	assert.Nil(t, err)
+	d := New(s, deployFunc, nil, "", bk)
+	d.Run(t.Context())
+
+	stop := make(chan struct{})
+	stopped := make(chan struct{})
+	go func() {
+		defer close(stopped)
+		for i := 0; ; i++ {
+			select {
+			case <-stop:
+				return
+			default:
+			}
+			uuid := fmt.Sprintf("gen-%d", i)
+			d.Submit(&protobuf.Generation{Uuid: uuid, OutPath: "path-" + uuid}, "test", true, "reason of "+uuid)
+		}
+	}()
+
+	for range 50 {
+		select {
+		case dpl := <-d.DeploymentDoneCh:
+			assert.Equal(t, "reason of "+dpl.Generation.Uuid, dpl.Reason)
+		case <-time.After(5 * time.Second):
+			t.Fatal("timeout waiting for deployment done")
+		}
+	}
+	close(stop)
+	<-stopped
 }
 
 // TestIsAlreadyDeployedUnchangedSystem tests the issue where an unchanged system
