@@ -265,6 +265,10 @@ func (m *Manager) Run(ctx context.Context) {
 	lastDpl := m.deployer.State().Deployment
 	if lastDpl != nil {
 		m.needToReboot = m.executor.NeedToReboot(lastDpl.Generation.OutPath, lastDpl.Operation)
+		// At startup, the RebootRequired event is not replayed, so the
+		// metric has to be set from the manager state here. Otherwise the
+		// exporter reports 0 even when a reboot is pending.
+		m.prometheus.SetNeedToReboot(m.needToReboot)
 	}
 
 	m.FetchAndBuild(ctx)
@@ -276,6 +280,10 @@ func (m *Manager) Run(ctx context.Context) {
 			m.stateResultCh <- m.toState()
 		case dpl := <-m.deployer.DeploymentDoneCh:
 			m.needToReboot = m.executor.NeedToReboot(dpl.Generation.OutPath, dpl.Operation)
+			// Set the gauge to the current state after every deployment,
+			// not only when a reboot is required: otherwise the gauge stays
+			// at 1 forever, even after the reboot happened.
+			m.prometheus.SetNeedToReboot(m.needToReboot)
 			if m.needToReboot {
 				e := &protobuf.Event_RebootRequired{Deployment: dpl}
 				m.broker.Publish(&protobuf.Event{Type: &protobuf.Event_RebootRequired_{RebootRequired: e}, CreatedAt: timestamppb.New(time.Now().UTC())})
