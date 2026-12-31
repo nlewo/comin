@@ -127,10 +127,7 @@ func Subscribe(broker *brokerPkg.Broker, metrics *Prometheus) {
 				))
 
 			case m.GetDeploymentFinishedType() != nil:
-				d := m.GetDeploymentFinishedType().GetDeployment()
-				metrics.lastDeploymentFailed.Set(boolToFloat64(d.GetStatus() == "failed"))
-				git := getGitFromGeneration(d.GetGeneration())
-				metrics.SetDeploymentInfo(git.GetSelectedCommitId(), d.GetStatus())
+				metrics.SetLastDeployment(m.GetDeploymentFinishedType().GetDeployment())
 
 			case m.GetSuspend() != nil:
 				metrics.isSuspended.Set(boolToFloat64(true))
@@ -179,6 +176,13 @@ func (m Prometheus) SetBuildInfo(version string) {
 func (m Prometheus) SetDeploymentInfo(commitId, status string) {
 	m.deploymentInfo.Reset()
 	m.deploymentInfo.With(prometheus.Labels{"commit_id": commitId, "status": status}).Set(1)
+}
+
+// SetLastDeployment sets all metrics about the last deployment
+func (m Prometheus) SetLastDeployment(d *protobuf.Deployment) {
+	git := getGitFromGeneration(d.GetGeneration())
+	m.SetDeploymentInfo(git.GetSelectedCommitId(), d.GetStatus())
+	m.lastDeploymentFailed.Set(boolToFloat64(d.GetStatus() == "failed"))
 }
 
 func boolToFloat64(b bool) float64 {

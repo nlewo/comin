@@ -96,7 +96,7 @@ var runCmd = &cobra.Command{
 			git := getGitFromGeneration(ld.Generation)
 			mainCommitId = git.MainCommitId
 			lastDeployment = ld
-			metrics.SetDeploymentInfo(git.SelectedCommitId, ld.Status)
+			metrics.SetLastDeployment(ld)
 		}
 		repository, err := repository.New(gitConfig, mainCommitId, metrics)
 		if err != nil {
