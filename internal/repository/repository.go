@@ -20,12 +20,11 @@ import (
 )
 
 type repository struct {
-	Repository        *git.Repository
-	GitConfig         types.GitConfig
-	RepositoryStatus  *pb.GitRepositoryStatus
-	prometheus        prometheus.Prometheus
-	gpgPubliKeys      []string
-	sshAllowedSigners []sshAllowedSigner
+	Repository       *git.Repository
+	GitConfig        types.GitConfig
+	RepositoryStatus *pb.GitRepositoryStatus
+	prometheus       prometheus.Prometheus
+	gpgPubliKeys     []string
 }
 
 type Repository interface {
@@ -48,22 +47,17 @@ func New(config types.GitConfig, mainCommitId string, prometheus prometheus.Prom
 		}
 		gpgPublicKeys[i] = string(k)
 	}
-	var sshAllowedSigners []sshAllowedSigner
+	// Read once, so a path that is not there fails at start. Its content is OpenSSH's to
+	// judge, on every verification (selectedCommitSignedBy).
 	if config.SshAllowedSignersPath != "" {
-		k, err := os.ReadFile(config.SshAllowedSignersPath)
-		if err != nil {
+		if _, err := os.ReadFile(config.SshAllowedSignersPath); err != nil {
 			return nil, fmt.Errorf("failed to open the SSH allowed signers file %s: %w", config.SshAllowedSignersPath, err)
-		}
-		sshAllowedSigners, err = parseSSHAllowedSigners(string(k))
-		if err != nil {
-			return nil, fmt.Errorf("failed to read the SSH allowed signers file %s: %w", config.SshAllowedSignersPath, err)
 		}
 	}
 
 	r = &repository{
-		prometheus:        prometheus,
-		gpgPubliKeys:      gpgPublicKeys,
-		sshAllowedSigners: sshAllowedSigners,
+		prometheus:   prometheus,
+		gpgPubliKeys: gpgPublicKeys,
 	}
 
 	r.GitConfig = config
@@ -217,9 +211,9 @@ func (r *repository) Update() error {
 		r.RepositoryStatus.SelectedCommitId = selectedCommitId
 	}
 
-	if len(r.gpgPubliKeys) > 0 || len(r.sshAllowedSigners) > 0 {
+	if len(r.gpgPubliKeys) > 0 || r.GitConfig.SshAllowedSignersPath != "" {
 		r.RepositoryStatus.SelectedCommitShouldBeSigned = wrapperspb.Bool(true)
-		signedBy, err := commitSignedBy(r.Repository, selectedCommitId, r.gpgPubliKeys, r.sshAllowedSigners)
+		signedBy, err := r.selectedCommitSignedBy(selectedCommitId)
 		if err != nil {
 			r.RepositoryStatus.ErrorMsg = err.Error()
 		}
