@@ -190,7 +190,7 @@ func TestCominUnitFileHash(t *testing.T) {
 		{
 			name:             "Darwin unit file hash",
 			systemAttr:       "darwinConfigurations",
-			expectedBehavior: "should call cominUnitFileHashDarwin",
+			expectedBehavior: "should call cominStartScriptDarwin",
 		},
 	}
 
@@ -316,4 +316,27 @@ func TestDeployFunctions(t *testing.T) {
 			t.Logf("deploy with %s returned error: %v (expected in test environment)", tt.systemAttr, err)
 		})
 	}
+}
+
+func TestResolveStartScript(t *testing.T) {
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	assert.NoError(t, err)
+	system := func(name string) string {
+		etc := filepath.Join(dir, name+"-system", "etc", "comin")
+		assert.NoError(t, os.MkdirAll(etc, 0755))
+		script := filepath.Join(dir, name+"-start")
+		assert.NoError(t, os.WriteFile(script, nil, 0755))
+		assert.NoError(t, os.Symlink(script, filepath.Join(etc, "start")))
+		return filepath.Join(dir, name+"-system")
+	}
+	profile := filepath.Join(dir, "profile")
+
+	assert.Equal(t, "", resolveStartScript(profile))
+
+	assert.NoError(t, os.Symlink(system("old"), profile))
+	assert.Equal(t, filepath.Join(dir, "old-start"), resolveStartScript(profile))
+
+	assert.NoError(t, os.Remove(profile))
+	assert.NoError(t, os.Symlink(system("new"), profile))
+	assert.Equal(t, filepath.Join(dir, "new-start"), resolveStartScript(profile))
 }

@@ -15,31 +15,40 @@ in
   imports = [ ./module-options.nix ];
   config = lib.mkIf cfg.services.comin.enable {
     environment.systemPackages = [ package ];
+    # The start script holds everything that can change between two
+    # configurations: comin, its settings and its tools.
+    environment.etc."comin/start".source = pkgs.writeShellScript "comin-start" ''
+      export PATH=${
+        lib.makeBinPath [
+          config.nix.package
+          pkgs.git
+          pkgs.openssh
+        ]
+      }
+      exec ${
+        lib.escapeShellArgs (
+          [ (lib.getExe package) ]
+          ++ lib.optionals cfg.services.comin.debug [ "--debug" ]
+          ++ [
+            "run"
+            "--config"
+            "${cominConfigYaml}"
+          ]
+        )
+      }
+    '';
+
+    # nix-darwin unloads a service when its plist changes, which kills comin
+    # and the activation it is running. This plist only names the system
+    # profile, so it stays the same and comin restarts itself afterwards.
     launchd.daemons.comin = {
-      command = lib.concatStringsSep " " (
-        [
-          (lib.getExe package)
-        ]
-        ++ (lib.optionals cfg.services.comin.debug [ "--debug" ])
-        ++ [
-          "run"
-          "--config"
-          "${cominConfigYaml}"
-        ]
-      );
+      command = "${config.system.profile}/etc/comin/start";
       serviceConfig = {
         Label = "com.github.nlewo.comin";
         KeepAlive = true;
         RunAtLoad = true;
         StandardErrorPath = "/var/log/comin.log";
         StandardOutPath = "/var/log/comin.log";
-        EnvironmentVariables = {
-          PATH = lib.makeBinPath [
-            config.nix.package
-            pkgs.git
-            pkgs.openssh
-          ];
-        };
       };
     };
 

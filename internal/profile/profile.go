@@ -16,7 +16,7 @@ const (
 	profileName     = "comin"
 	cominProfileDir = systemProfiles + "/" + profileName
 
-	darwinSystemProfile = "/nix/var/nix/profiles/system"
+	DarwinSystemProfile = "/nix/var/nix/profiles/system"
 )
 
 func RemoveProfiles(bootEntryOutPaths []string) {
@@ -116,9 +116,9 @@ func SetSystemProfile(operation string, outPath string, dryRun bool) (profilePat
 
 // SetDarwinSystemProfile points the nix-darwin system profile, which is activated at boot, at outPath.
 func SetDarwinSystemProfile(outPath string) error {
-	cmdStr := fmt.Sprintf("nix-env --profile %s --set %s", darwinSystemProfile, outPath)
+	cmdStr := fmt.Sprintf("nix-env --profile %s --set %s", DarwinSystemProfile, outPath)
 	logrus.Infof("nix: running '%s'", cmdStr)
-	cmd := exec.Command("nix-env", "--profile", darwinSystemProfile, "--set", outPath)
+	cmd := exec.Command("nix-env", "--profile", DarwinSystemProfile, "--set", outPath)
 	cmd.Stdout = os.Stdout
 	cmd.Stderr = os.Stderr
 	if err := cmd.Run(); err != nil {

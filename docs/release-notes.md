@@ -14,6 +14,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   ```
 - `comin.unix_socket_group` now defaults to an empty string (no group change) instead of `"users"`. Users must explicitly set the socket group if they want to communicate with the comin agent.
 
+### Fixed
+
+- On nix-darwin, an update that changes the comin service no longer kills comin and the activation it is running. The launchd plist stays the same between updates and comin restarts itself once the deployment has succeeded.
+
 ## [v0.15.0] - 2026-12-15
 
 ### Added
