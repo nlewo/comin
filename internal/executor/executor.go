@@ -13,14 +13,18 @@ import (
 type EvalFunc func(ctx context.Context, source *protobuf.Source, stdout, stderr io.WriteCloser) (drvPath string, outPath string, machineId string, err error)
 type BuildFunc func(ctx context.Context, drvPath string, stdout, stdin io.WriteCloser) error
 
+// UsesDarwinActivation reports whether New selects the nix-darwin executor.
+func UsesDarwinActivation(repositoryType string) bool {
+	return runtime.GOOS == "darwin" && repositoryType == "flake"
+}
+
 func New(repositoryType, repositoryPath string, submodules bool) (e Executor, err error) {
+	if UsesDarwinActivation(repositoryType) {
+		return NewGitNixFlakeDarwin(repositoryPath, submodules)
+	}
 	switch repositoryType {
 	case "flake":
-		if runtime.GOOS == "darwin" {
-			return NewGitNixFlakeDarwin(repositoryPath, submodules)
-		} else {
-			return NewGitNixFlakeNixOS(repositoryPath, submodules)
-		}
+		return NewGitNixFlakeNixOS(repositoryPath, submodules)
 
 	case "nix":
 		return NewGitNixNixOS(repositoryPath, submodules)

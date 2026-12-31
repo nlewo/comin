@@ -111,8 +111,8 @@ func (b *Broker) Publish(msg *protobuf.Event) {
 	b.publishCh <- msg
 }
 
-// GetLogger return a stdout et stderr writers. They have to be closed by the caller.
-func (b *Broker) GetLogger(obj, objUuid string) (stdout, stderr io.WriteCloser) {
+// GetLogger returns two writers. Close both, or call finish to also wait for Log_Close publication.
+func (b *Broker) GetLogger(obj, objUuid string) (stdout, stderr io.WriteCloser, finish func()) {
 	stdoutR, stdoutW := io.Pipe()
 	stderrR, stderrW := io.Pipe()
 	b.Publish(
@@ -133,10 +133,11 @@ func (b *Broker) GetLogger(obj, objUuid string) (stdout, stderr io.WriteCloser) 
 	var wg sync.WaitGroup
 	wg.Add(2)
 
-	go func() {
+	scan := func(reader *io.PipeReader, source string) {
 		defer wg.Done()
-		logrus.Debug("broker: starting to scan stdout")
-		scanner := bufio.NewScanner(stdoutR)
+		defer reader.Close() //nolint:errcheck
+		logrus.Debug("broker: starting to scan " + source)
+		scanner := bufio.NewScanner(reader)
 		for scanner.Scan() {
 			line := scanner.Text()
 			logrus.Infof("logs: %s", line)
@@ -148,7 +149,7 @@ func (b *Broker) GetLogger(obj, objUuid string) (stdout, stderr io.WriteCloser) 
 							ObjectUuid: objUuid,
 							Type: &protobuf.Event_Log_Line_{
 								Line: &protobuf.Event_Log_Line{
-									Source: "stdout",
+									Source: source,
 									Msg:    line,
 								},
 							},
@@ -158,38 +159,14 @@ func (b *Broker) GetLogger(obj, objUuid string) (stdout, stderr io.WriteCloser) 
 				},
 			)
 		}
-		logrus.Debug("broken: stdout/" + obj + "/" + objUuid + ": stdout closed")
-	}()
+		logrus.Debug("broker: " + source + "/" + obj + "/" + objUuid + ": " + source + " closed")
+	}
+	go scan(stdoutR, "stdout")
+	go scan(stderrR, "stderr")
 
+	done := make(chan struct{})
 	go func() {
-		defer wg.Done()
-		logrus.Debug("broker: starting to scan stderr")
-		scanner := bufio.NewScanner(stderrR)
-		for scanner.Scan() {
-			line := scanner.Text()
-			logrus.Infof("logs: %s", line)
-			b.Publish(
-				&protobuf.Event{
-					Type: &protobuf.Event_Log_{
-						Log: &protobuf.Event_Log{
-							ObjectType: obj,
-							ObjectUuid: objUuid,
-							Type: &protobuf.Event_Log_Line_{
-								Line: &protobuf.Event_Log_Line{
-									Source: "stderr",
-									Msg:    line,
-								},
-							},
-						},
-					},
-					CreatedAt: timestamppb.New(time.Now().UTC()),
-				},
-			)
-		}
-		logrus.Debug("broken: stdout/" + obj + "/" + objUuid + ": stdout closed")
-	}()
-
-	go func() {
+		defer close(done)
 		wg.Wait()
 		b.Publish(
 			&protobuf.Event{
@@ -207,5 +184,9 @@ func (b *Broker) GetLogger(obj, objUuid string) (stdout, stderr io.WriteCloser) 
 		)
 	}()
 
-	return stdoutW, stderrW
+	return stdoutW, stderrW, func() {
+		_ = stdoutW.Close()
+		_ = stderrW.Close()
+		<-done
+	}
 }

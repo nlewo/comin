@@ -107,9 +107,8 @@ func Subscribe(broker *brokerPkg.Broker, metrics *Prometheus) {
 		return false
 	}
 
+	c := broker.SubscribeWithFilter("prometheus", filterEvents)
 	go (func() {
-		c := broker.SubscribeWithFilter("prometheus", filterEvents)
-
 		for {
 			m := <-c
 			switch {

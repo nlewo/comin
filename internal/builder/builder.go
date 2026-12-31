@@ -301,7 +301,7 @@ func (b *Builder) Eval(ctx context.Context, generation *protobuf.Generation) err
 	}
 	b.GenerationUuid = generation.Uuid
 
-	stdout, stderr := b.broker.GetLogger("evaluation", generation.Uuid)
+	stdout, stderr, _ := b.broker.GetLogger("evaluation", generation.Uuid)
 
 	evaluator := &Evaluator{
 		source:   generation.Source,
@@ -446,7 +446,7 @@ func (b *Builder) build(ctx context.Context, generationUuid string) error {
 		return err
 	}
 	b.isBuilding.Store(true)
-	stdout, stderr := b.broker.GetLogger("build", generation.Uuid)
+	stdout, stderr, _ := b.broker.GetLogger("build", generation.Uuid)
 	buildator := &Buildator{
 		drvPath:   generation.DrvPath,
 		buildFunc: b.executor.Build,

@@ -5,6 +5,7 @@ import (
 	"path"
 	"time"
 
+	"github.com/nlewo/comin/internal/activation"
 	brokerPkg "github.com/nlewo/comin/internal/broker"
 	"github.com/nlewo/comin/internal/builder"
 	"github.com/nlewo/comin/internal/config"
@@ -83,7 +84,11 @@ var runCmd = &cobra.Command{
 			logrus.Error(err)
 			os.Exit(1)
 		}
-		if err := store.Load(); err != nil {
+		var handoff activation.Darwin
+		if executorPkg.UsesDarwinActivation(cfg.RepositoryType) {
+			handoff = activation.OpenDarwin(path.Join(cfg.StateDir, "darwin-activation"))
+		}
+		if err := store.LoadResuming(handoff.UUID); err != nil {
 			logrus.Errorf("Ignoring the state file %s because of the loading error: %s", storeFilename, err)
 		}
 		metrics.SetBuildInfo(cmd.Version)
@@ -111,6 +116,7 @@ var runCmd = &cobra.Command{
 
 		builder := builder.New(store, executor, broker, gitConfig.Path, gitConfig.Dir, cfg.SystemAttr, cfg.Hostname, gitConfig.Submodules, time.Duration(cfg.EvalTimeout)*time.Second, time.Duration(cfg.BuildTimeout)*time.Second, cfg.BuildAttemptsLimit, time.Duration(cfg.BuildRetryTimer)*time.Second, cfg.PostBuildCommand)
 		deployer := deployer.New(store, executor.Deploy, lastDeployment, cfg.PostDeploymentCommand, broker)
+		deployer.DarwinActivation = handoff
 
 		mode, err := manager.ParseMode(cfg.BuildConfirmer.Mode)
 		if err != nil {

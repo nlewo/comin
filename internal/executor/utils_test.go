@@ -271,7 +271,7 @@ func TestSwitchToConfigurationDarwinActivation(t *testing.T) {
 				assert.NoError(t, os.WriteFile(filepath.Join(outPath, script), []byte(content), 0755))
 			}
 
-			err := switchToConfigurationDarwin("switch", outPath, false, os.Stdout, os.Stderr)
+			err := switchToConfigurationDarwin(t.Context(), outPath, "", false, os.Stdout, os.Stderr)
 			assert.NoError(t, err)
 
 			content, err := os.ReadFile(ran)
