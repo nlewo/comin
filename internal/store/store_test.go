@@ -183,6 +183,28 @@ func TestLoadFailsInterruptedDeployment(t *testing.T) {
 	assert.Empty(t, loaded.ErrorMsg)
 }
 
+func TestLoadResumingKeepsOnlyTheResumedDeployment(t *testing.T) {
+	tmp := t.TempDir()
+	bk := broker.New()
+	bk.Start()
+
+	s, _ := New(bk, tmp+"/state.json", tmp+"/gcroots", 5, 5, 5, 5)
+	resumed := s.NewDeployment(&protobuf.Generation{Uuid: "1", OutPath: "path-1"}, "switch", "", "", "")
+	assert.Nil(t, s.DeploymentStarted(resumed.Uuid, "", ""))
+	other := s.NewDeployment(&protobuf.Generation{Uuid: "2", OutPath: "path-2"}, "switch", "", "", "")
+	assert.Nil(t, s.DeploymentStarted(other.Uuid, "", ""))
+
+	s1, _ := New(bk, tmp+"/state.json", tmp+"/gcroots", 5, 5, 5, 5)
+	assert.Nil(t, s1.LoadResuming("path-1"))
+	loaded, err := s1.GetDeployment(resumed.Uuid)
+	assert.Nil(t, err)
+	assert.Equal(t, StatusToString(Running), loaded.Status)
+	assert.Nil(t, loaded.EndedAt)
+	loaded, err = s1.GetDeployment(other.Uuid)
+	assert.Nil(t, err)
+	assert.Equal(t, StatusToString(Failed), loaded.Status)
+}
+
 func TestNewGenerationSurvivesPreemptedEvalGC(t *testing.T) {
 	tmp := t.TempDir()
 	bk := broker.New()
