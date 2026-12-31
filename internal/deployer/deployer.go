@@ -210,20 +210,24 @@ func (d *Deployer) Run(ctx context.Context) {
 			var err error
 			<-d.generationAvailableCh
 
-			if d.isSuspended.Load() {
+			// This is a loop because the resume channel can hold a
+			// resume sent while the runner was not waiting for it.
+			// Such a resume must not end a later suspension.
+			for d.isSuspended.Load() {
 				d.runnerIsSuspended.Store(true)
 				<-d.resumeCh
-				d.runnerIsSuspended.Store(false)
 			}
+			d.runnerIsSuspended.Store(false)
 
 			d.mu.Lock()
 			g := d.GenerationToDeploy
 			operationSubmitted := d.Operation
+			reason := d.Reason
 			d.GenerationToDeploy = nil
 			d.mu.Unlock()
 			logrus.Infof("deployer: deploying generation %s with the submitted operation %s", g.Uuid, operationSubmitted)
 			booted, current := utils.GetBootedAndCurrentStorepaths()
-			dpl := d.store.NewDeployment(g, operationSubmitted, d.Reason, booted, current)
+			dpl := d.store.NewDeployment(g, operationSubmitted, reason, booted, current)
 			operationComputed := dpl.Operation
 			d.mu.Lock()
 			d.deployment.Store(dpl)
