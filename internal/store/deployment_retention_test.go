@@ -257,3 +257,44 @@ func TestDeploymentGcs(t *testing.T) {
 	assert.Equal(t, uuids(any), []string{"7"})
 	assert.Equal(t, uuids(gcs), []string{"4", "3"})
 }
+
+// TestDeploymentRetentionIgnoresGc checks that a deployment marked for
+// garbage collection is no longer considered by the retention
+// policies. In particular, a failed deployment must not become a boot
+// entry or a successful deployment once it has been marked for GC.
+func TestDeploymentRetentionIgnoresGc(t *testing.T) {
+	secs := func(s int) *timestamppb.Timestamp {
+		return timestamppb.New(time.Date(1970, time.January, 01, 0, 0, s, 0, time.UTC))
+	}
+	gWithSt := func(st string) *protobuf.Generation {
+		return &protobuf.Generation{OutPath: st}
+	}
+
+	dpls := []*protobuf.Deployment{
+		{Uuid: "5", Operation: "switch", Status: "failed", Generation: gWithSt("st5"), CreatedAt: secs(5)},
+		{Uuid: "4", Operation: "switch", Status: "failed", Generation: gWithSt("st4"), CreatedAt: secs(4)},
+		{Uuid: "3", Operation: "switch", Status: "done", Generation: gWithSt("st3"), CreatedAt: secs(3)},
+		{Uuid: "2", Operation: "switch", Status: "done", Generation: gWithSt("st2"), CreatedAt: secs(2)},
+		{Uuid: "1", Operation: "switch", Status: "done", Generation: gWithSt("st1"), CreatedAt: secs(1)},
+	}
+
+	// The failed deployment 4 doesn't fit in any list: it can be GC.
+	result, _, _, bootEntries, successful, any, gcs := retention(dpls, nil, "st1", "st2", 1, 1, 1, 5)
+	assert.Equal(t, []string{"3"}, uuids(bootEntries))
+	assert.Equal(t, []string{"3"}, uuids(successful))
+	assert.Equal(t, []string{"5"}, uuids(any))
+	assert.Equal(t, []string{"4"}, uuids(gcs))
+
+	// This is what the store does with the deployments that can be GC
+	for _, d := range gcs {
+		d.Gc = true
+	}
+
+	// The retention has to be stable across executions: the failed
+	// deployment 4 must not replace the successful deployment 3.
+	_, _, _, bootEntries, successful, any, gcs = retention(result, nil, "st1", "st2", 1, 1, 1, 5)
+	assert.Equal(t, []string{"3"}, uuids(bootEntries))
+	assert.Equal(t, []string{"3"}, uuids(successful))
+	assert.Equal(t, []string{"5"}, uuids(any))
+	assert.Equal(t, []string{"4"}, uuids(gcs))
+}
