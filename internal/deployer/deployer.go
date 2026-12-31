@@ -48,7 +48,7 @@ type Deployer struct {
 	// This is true when the runner is actually suspended. This is
 	// mainly used for testing purpose.
 	runnerIsSuspended atomic.Bool
-	// Closed when Run exits so tests can observe shutdown deterministically.
+	// Closed when the deploy loop started by Run exits, so tests can observe it.
 	doneCh chan struct{}
 	store  *store.Store
 	broker *broker.Broker
