@@ -102,7 +102,7 @@ func retention(dpls []*protobuf.Deployment, new *protobuf.Deployment, bootedStor
 		if len(storepaths) >= bootEntryOutpathCapacity {
 			break
 		}
-		if !isBootEntry(d) || d.Status != "done" && !d.Gc {
+		if !isBootEntry(d) || d.Status != "done" || d.Gc {
 			continue
 		}
 		if _, exists := storepaths[d.Generation.OutPath]; exists {
@@ -120,7 +120,7 @@ func retention(dpls []*protobuf.Deployment, new *protobuf.Deployment, bootedStor
 	// 4. Successful deployments (any operation) with storepath deduplication
 	storepaths = make(map[string]struct{})
 	for _, d := range dpls {
-		if d.Status != "done" && !d.Gc {
+		if d.Status != "done" || d.Gc {
 			continue
 		}
 		if len(storepaths) >= successfulOutpathCapacity {
