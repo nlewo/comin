@@ -51,6 +51,7 @@ func NewGitNixFlakeNixOS(repositoryPath string, submodules bool) (e Executor, er
 }
 func NewGitNixFlakeDarwin(repositoryPath string, submodules bool) (e Executor, err error) {
 	logrus.Info("executor: creating a nix-darwin flake executor")
+	runningStartScriptDarwin()
 	e, err = NewGitNixFlake("darwinConfigurations", repositoryPath, submodules)
 	return
 }

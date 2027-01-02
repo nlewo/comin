@@ -12,6 +12,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 
 	"github.com/nlewo/comin/internal/profile"
 	"github.com/sirupsen/logrus"
@@ -206,7 +207,7 @@ func buildWithNix(ctx context.Context, drvPath string, stdout, stdin io.WriteClo
 
 func cominUnitFileHash(systemAttr string) string {
 	if systemAttr == "darwinConfigurations" {
-		return cominUnitFileHashDarwin()
+		return cominStartScriptDarwin()
 	}
 	return cominUnitFileHashLinux()
 }
@@ -227,20 +228,27 @@ func cominUnitFileHashLinux() string {
 	return hash
 }
 
-func cominUnitFileHashDarwin() string {
-	logrus.Infof("nix: generating the comin service plist file sha256: 'launchctl print system/com.github.nlewo.comin'")
-	cmd := exec.Command("/bin/launchctl", "print", "system/com.github.nlewo.comin")
-	var stdout bytes.Buffer
-	cmd.Stdout = &stdout
-	cmd.Stderr = os.Stderr
-	if err := cmd.Run(); err != nil {
-		logrus.Infof("nix: command 'launchctl print system/com.github.nlewo.comin' fails with '%s'", err)
+// cominStartScriptDarwin returns the store path of the script that starts comin
+// in the system profile. It changes whenever comin, its configuration or its
+// tools change.
+func cominStartScriptDarwin() string {
+	return resolveStartScript(profile.DarwinSystemProfile)
+}
+
+// runningStartScriptDarwin is the script this process was started with. It is
+// read once, when comin starts, because a failed deployment also moves the
+// system profile.
+var runningStartScriptDarwin = sync.OnceValue(cominStartScriptDarwin)
+
+func resolveStartScript(systemProfile string) string {
+	link := filepath.Join(systemProfile, "etc", "comin", "start")
+	script, err := filepath.EvalSymlinks(link)
+	if err != nil {
+		logrus.Infof("nix: cannot resolve the comin start script '%s': %s", link, err)
 		return ""
 	}
-	sum := sha256.Sum256(stdout.Bytes())
-	hash := fmt.Sprintf("%x", sum)
-	logrus.Infof("nix: the comin service plist sha256 is '%s'", hash)
-	return hash
+	logrus.Infof("nix: the comin start script is '%s'", script)
+	return script
 }
 
 func switchToConfiguration(operation string, outPath string, dryRun bool, systemAttr string, stdout, stderr io.WriteCloser) error {
@@ -335,10 +343,6 @@ func deployLinux(ctx context.Context, outPath, operation string, profilePaths []
 }
 
 func deployDarwin(ctx context.Context, outPath, operation string, profilePaths []string, stdout, stderr io.WriteCloser) (needToRestartComin bool, profilePath string, err error) {
-	// FIXME: this check doesn't have to be here. It should be
-	// done by the manager.
-	beforeCominUnitFileHash := cominUnitFileHashDarwin()
-
 	// This is required to write boot entries
 	// Only do this is operation is switch or boot
 	if profilePath, err = profile.SetSystemProfile(operation, outPath, false); err != nil {
@@ -356,11 +360,9 @@ func deployDarwin(ctx context.Context, outPath, operation string, profilePaths [
 		return
 	}
 
-	afterCominUnitFileHash := cominUnitFileHashDarwin()
-
-	if beforeCominUnitFileHash != afterCominUnitFileHash {
-		needToRestartComin = true
-	}
+	// FIXME: this check doesn't have to be here. It should be
+	// done by the manager.
+	needToRestartComin = cominStartScriptDarwin() != runningStartScriptDarwin()
 
 	logrus.Infof("nix: deployment ended")
 
