@@ -3,6 +3,7 @@ package deployer
 import (
 	"context"
 	"io"
+	"runtime"
 	"testing"
 	"time"
 
@@ -328,4 +329,44 @@ func TestDeployAfterRestartWithRunningDeployment(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("timeout waiting for deployment done")
 	}
+}
+
+// TestDeployerTwoSubmitsWhileSuspended checks that a second submission made
+// while the runner waits in a suspension does not leave a token behind that
+// the runner later reads without a generation to deploy.
+func TestDeployerTwoSubmitsWhileSuspended(t *testing.T) {
+	var deployFunc = func(context.Context, string, string, []string, io.WriteCloser, io.WriteCloser) (bool, string, error) {
+		return false, "profile-path", nil
+	}
+
+	tmp := t.TempDir()
+	bk := broker.New()
+	bk.Start()
+
+	s, err := store.New(bk, tmp+"/state.json", tmp+"/gcroots", 1, 1, 1, 1)
+	assert.Nil(t, err)
+	d := New(s, deployFunc, nil, "", bk)
+	d.Run(t.Context())
+
+	d.Suspend("suspended for testing")
+	d.Submit(&protobuf.Generation{Uuid: "gen-a", OutPath: "path-A"}, "test", false, "")
+	// The runner has taken the token of gen-a and waits for the resume.
+	for !d.RunnerIsSuspended() {
+		runtime.Gosched()
+	}
+	// This submission finds the token channel empty and queues a second token.
+	d.Submit(&protobuf.Generation{Uuid: "gen-b", OutPath: "path-B"}, "test", false, "")
+	d.Resume()
+	dpl := <-d.DeploymentDoneCh
+	assert.Equal(t, "gen-b", dpl.Generation.Uuid)
+	// The runner has taken the second token once the channel is empty.
+	for len(d.generationAvailableCh) > 0 {
+		runtime.Gosched()
+	}
+
+	// The runner reads the second token with no generation queued: it must
+	// wait for the next one instead of dereferencing nil.
+	d.Submit(&protobuf.Generation{Uuid: "gen-c", OutPath: "path-C"}, "test", false, "")
+	dpl = <-d.DeploymentDoneCh
+	assert.Equal(t, "gen-c", dpl.Generation.Uuid)
 }

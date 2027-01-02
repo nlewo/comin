@@ -221,6 +221,11 @@ func (d *Deployer) Run(ctx context.Context) {
 			operationSubmitted := d.Operation
 			d.GenerationToDeploy = nil
 			d.mu.Unlock()
+			// A token queued while the runner waited in a suspension has no
+			// generation left once the newer one has been deployed.
+			if g == nil {
+				continue
+			}
 			logrus.Infof("deployer: deploying generation %s with the submitted operation %s", g.Uuid, operationSubmitted)
 			booted, current := utils.GetBootedAndCurrentStorepaths()
 			dpl := d.store.NewDeployment(g, operationSubmitted, d.Reason, booted, current)
