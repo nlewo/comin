@@ -1,9 +1,8 @@
 # golangci-lint needs a vendor directory
-{ comin, golangci-lint }:
-
+{ pkgs, comin }:
 comin.overrideAttrs (old: {
   name = "golangci-lint";
-  nativeBuildInputs = old.nativeBuildInputs ++ [ golangci-lint ];
+  nativeBuildInputs = old.nativeBuildInputs ++ [ pkgs.golangci-lint ];
   buildPhase = ''
     HOME=$TMPDIR golangci-lint run --timeout 360s
   '';
