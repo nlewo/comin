@@ -359,6 +359,10 @@ func TestDeployerTwoSubmitsWhileSuspended(t *testing.T) {
 	d.Resume()
 	dpl := <-d.DeploymentDoneCh
 	assert.Equal(t, "gen-b", dpl.Generation.Uuid)
+	// The runner has taken the second token once the channel is empty.
+	for len(d.generationAvailableCh) > 0 {
+		runtime.Gosched()
+	}
 
 	// The runner reads the second token with no generation queued: it must
 	// wait for the next one instead of dereferencing nil.
