@@ -770,6 +770,39 @@ func TestFetchSshBadKeyPath(t *testing.T) {
 	assert.NotEmpty(t, r.RepositoryStatus.Remotes[0].FetchErrorMsg)
 }
 
+func TestFetchFailure(t *testing.T) {
+	r1Dir := t.TempDir()
+	_, err := initRemoteRepostiory(r1Dir, true)
+	assert.Nil(t, err)
+	gitConfig := types.GitConfig{
+		Path: t.TempDir(),
+		Remotes: []types.Remote{{
+			Name:     "r1",
+			URL:      r1Dir,
+			Branches: types.Branches{Main: types.Branch{Name: "main"}},
+			Timeout:  30,
+		}},
+	}
+	r, err := New(gitConfig, "", prometheus.New())
+	assert.Nil(t, err)
+	remote := r.RepositoryStatus.Remotes[0]
+
+	assert.False(t, remote.Fetched.GetValue())
+
+	// The first fetch fails because the remote is not reachable
+	movedDir := r1Dir + "-moved"
+	assert.Nil(t, os.Rename(r1Dir, movedDir))
+	r.Fetch([]string{"r1"})
+	assert.NotEmpty(t, remote.FetchErrorMsg)
+	assert.True(t, remote.Fetched.GetValue())
+
+	// The remote is reachable
+	assert.Nil(t, os.Rename(movedDir, r1Dir))
+	r.Fetch([]string{"r1"})
+	assert.Empty(t, remote.FetchErrorMsg)
+	assert.True(t, remote.Fetched.GetValue())
+}
+
 func TestUpdateGpg(t *testing.T) {
 	dir := t.TempDir()
 	cominRepositoryDir := t.TempDir()

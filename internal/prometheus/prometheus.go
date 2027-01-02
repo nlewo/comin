@@ -148,14 +148,18 @@ func Subscribe(broker *brokerPkg.Broker, metrics *Prometheus) {
 func updateFetched(fetched *protobuf.Event_Fetched, metrics *Prometheus) {
 	metrics.lastFetchFailed.Reset()
 	for _, repo := range fetched.GetGitRepositoryStatus().GetRemotes() {
-		status := "failed"
-		success := repo.GetFetched().GetValue()
-		if success {
-			status = "succeeded"
+		// This remote has not been fetched since comin started
+		if !repo.GetFetched().GetValue() {
+			continue
+		}
+		status := "succeeded"
+		failed := repo.GetFetchErrorMsg() != ""
+		if failed {
+			status = "failed"
 		}
 
 		metrics.IncFetchCounter(repo.GetName(), status)
-		metrics.lastFetchFailed.With(prometheus.Labels{"remote_name": repo.GetName()}).Set(boolToFloat64(!success))
+		metrics.lastFetchFailed.With(prometheus.Labels{"remote_name": repo.GetName()}).Set(boolToFloat64(failed))
 	}
 }
 
